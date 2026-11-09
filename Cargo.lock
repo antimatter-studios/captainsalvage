@@ -3025,7 +3025,7 @@ source = "git+https://github.com/antimatter-studios/rust-fs-core?rev=9271095beb7
 [[package]]
 name = "rust-fs-exfat"
 version = "0.1.0"
-source = "git+https://github.com/antimatter-studios/rust-fs-exfat?rev=1404648a5e152d9a93fd29f1652d55a93e91fde0#1404648a5e152d9a93fd29f1652d55a93e91fde0"
+source = "git+https://github.com/antimatter-studios/rust-fs-exfat?rev=1d356240232ec62c5093a14d8394f090ac021133#1d356240232ec62c5093a14d8394f090ac021133"
 dependencies = [
  "rust-fs-core",
  "serde",
