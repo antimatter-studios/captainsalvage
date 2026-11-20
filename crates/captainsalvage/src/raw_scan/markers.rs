@@ -181,6 +181,24 @@ impl<'a> MarkerReader<'a> {
     }
 }
 
+impl Comparison {
+    /// The comparison of a source that is the same physical drive as the saved one (see
+    /// [`RawDisk::physical_identity`]): no marker was read, because none is needed to say so.
+    pub fn same_drive() -> Self {
+        Comparison {
+            state: Verification::Exact,
+            total: 0,
+            matched: 0,
+            changed: 0,
+            unreadable: 0,
+            confidence_percent: 100,
+            changed_offsets: Vec::new(),
+            unreadable_offsets: Vec::new(),
+            summary: "This is the same drive, so no markers were compared.".into(),
+        }
+    }
+}
+
 impl Fingerprint {
     pub fn read(disk: &RawDisk) -> Self {
         Self::read_with(&mut MarkerReader::new(disk))

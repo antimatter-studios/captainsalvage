@@ -498,6 +498,17 @@ impl RawDisk {
         })
     }
 
+    /// Which part of which physical drive this source is: the drive's own key (the one its health
+    /// map is kept under), and where this view starts in it and how long it is. The same drive
+    /// opened again, whatever its device node is called and however its blocks read now, gives the
+    /// same text. None when the source has no health guard, or the drive's first sector could not
+    /// be read, which leaves nothing to tell it from another drive.
+    pub fn physical_identity(&self) -> Option<String> {
+        let view = self.health.as_ref()?;
+        let key = view.health.key();
+        (!key.contains("unreadable-head")).then(|| format!("{key}@{}+{}", view.base, self.length))
+    }
+
     /// The disk has reset (see [`crate::health::Health::careful_open`]): opening it spares it.
     pub fn careful_open(&self) -> bool {
         self.health

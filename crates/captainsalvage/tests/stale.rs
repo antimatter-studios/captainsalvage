@@ -498,10 +498,13 @@ fn stored_sets(session: &Session) -> Vec<(i64, u32, u32)> {
     rows.map(Result::unwrap).collect()
 }
 
-/// A mount changes two of the source's markers.
+/// The source is read again from a clone that differs in its first sector, so it is not recognised
+/// as the same physical drive, and two more of its markers changed.
 fn change_two_markers(image: &Image) {
     let samples = Fingerprint::read(&image.disk()).samples;
     assert!(samples.len() >= 8, "{} markers", samples.len());
+    let byte = std::fs::read(&image.0).unwrap()[200];
+    image.write(200, &[byte ^ 1]);
     image.write(samples[3].offset, &noise(4096, 301));
     image.write(samples[6].offset, &noise(4096, 302));
 }
@@ -558,7 +561,8 @@ fn a_filesystem_scan_marks_its_rows_and_a_rescan_replaces_them_and_rebuilds_the_
             .as_array()
             .unwrap()
             .len(),
-        2
+        3,
+        "the two changed markers and the first sector"
     );
     let session = engine.session().unwrap();
     assert!(session

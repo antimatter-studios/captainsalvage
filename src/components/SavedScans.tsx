@@ -18,7 +18,7 @@ function covered(scan: ScanRecord): string {
 }
 
 /** One stored scan: what it reads, when, how much it covers, what it keeps, its name, and a way in. */
-function ScanRow({ scan, current, allowed, onOpen }: { scan: ScanRecord; current: boolean; allowed: boolean; onOpen: () => void }) {
+function ScanRow({ scan, current, allowed, anyway, onOpen }: { scan: ScanRecord; current: boolean; allowed: boolean; anyway?: boolean; onOpen: () => void }) {
   const [label, setLabel] = useState(scan.label);
   const [failure, setFailure] = useState<string | null>(null);
   const saved = useRef(scan.label);
@@ -47,14 +47,14 @@ function ScanRow({ scan, current, allowed, onOpen }: { scan: ScanRecord; current
         onBlur={save}
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
       />
-      {current ? <span className="muted saved-scan-now">{t("Open now")}</span> : <button className="primary" disabled={!allowed} onClick={onOpen}>{t("Open")}</button>}
+      {current ? <span className="muted saved-scan-now">{t("Open now")}</span> : <button className={anyway ? undefined : "primary"} disabled={!allowed} onClick={onOpen}>{anyway ? t("Resume anyway") : t("Open")}</button>}
       {failure && <span className="warn saved-scan-failure">{fromEngine(failure)}</span>}
     </li>
   );
 }
 
 /** A stored source the open one matches, and its scans. A probable match waits for an acknowledgement. */
-function MatchBlock({ match, currentScan, onOpen }: { match: SourceMatchRecord; currentScan: string | null; onOpen: (scanId: string, acknowledged: boolean) => void }) {
+function MatchBlock({ match, currentScan, onOpen }: { match: SourceMatchRecord; currentScan: string | null; onOpen: (scanId: string, acknowledged: boolean, anyway?: boolean) => void }) {
   const [acknowledged, setAcknowledged] = useState(false);
   const { comparison } = match;
   const state = match.verification;
@@ -73,11 +73,11 @@ function MatchBlock({ match, currentScan, onOpen }: { match: SourceMatchRecord; 
         </label>
       )}
       {state === "probable" && <p className="muted">{t("After opening, the regions near the changed markers are marked, and you can scan just those again. Nothing is scanned until you ask.")}</p>}
-      {state === "weak" && <p className="warn">{t("Too few markers match to open these scans.")}</p>}
+      {state === "weak" && <p className="warn">{t("Too few markers match to say this is the same drive. Resume anyway only if you know it is. The scan then records that it was resumed without a match.")}</p>}
       {match.scans.length === 0 ? <p className="muted">{t("No scans are stored for it.")}</p> : (
         <ul className="saved-scans-list">
           {match.scans.map((scan) => (
-            <ScanRow key={scan.id} scan={scan} current={scan.id === currentScan} allowed={canOpenFrom(state, acknowledged)} onOpen={() => onOpen(scan.id, state === "probable")} />
+            <ScanRow key={scan.id} scan={scan} current={scan.id === currentScan} allowed={state === "weak" || canOpenFrom(state, acknowledged)} anyway={state === "weak"} onOpen={() => onOpen(scan.id, state === "probable" || state === "weak", state === "weak")} />
           ))}
         </ul>
       )}
@@ -97,7 +97,7 @@ export function SavedScans({ diskId, extent, currentScan, choice, onOpen, onFres
   extent: ByteExtent | null;
   currentScan: string | null;
   choice: boolean;
-  onOpen: (scanId: string, acceptChangedMarkers: boolean) => void;
+  onOpen: (scanId: string, acceptChangedMarkers: boolean, resumeAnyway?: boolean) => void;
   onFresh?: () => void;
   onClose: () => void;
 }) {
@@ -106,12 +106,12 @@ export function SavedScans({ diskId, extent, currentScan, choice, onOpen, onFres
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    call<ScanListing>("list_scans", { diskId, showAll, ...(extent ? { extent } : {}) })
+    call<ScanListing>("list_scans", { diskId, showAll: showAll || choice, ...(extent ? { extent } : {}) })
       .then((result) => { if (current) setListing(result); })
       .catch((reason) => { if (current) setFailure(String(reason)); });
     return () => { current = false; };
-  }, [diskId, extent?.start, extent?.length, showAll]);
-  const matches = listing ? shownMatches(listing.matches, showAll) : [];
+  }, [diskId, extent?.start, extent?.length, showAll, choice]);
+  const matches = listing ? shownMatches(listing.matches, showAll || choice) : [];
   return (
     <div className="saved-scans-backdrop" role="presentation">
       <div className="saved-scans" role="dialog" aria-modal="true" aria-label={t("Saved scans")}>
