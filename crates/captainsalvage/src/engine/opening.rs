@@ -227,6 +227,22 @@ impl Engine {
         if unmatched && identification.hidden > 0 {
             identification = catalog.identify(view, true)?;
         }
+        // Nothing matched, and nothing names this drive: the saved scans of its size are offered
+        // too, because a drive that cannot be recognised is the one that most needs asking about.
+        let same_size = wanted_scan.is_none()
+            && !fresh
+            && accept == Accept::Exact
+            && identification.matches.is_empty()
+            && identification.hidden == 0;
+        let same_size = if same_size {
+            catalog.unmatched_of_size(view)?
+        } else {
+            Vec::new()
+        };
+        let unmatched = unmatched || !same_size.is_empty();
+        if !same_size.is_empty() {
+            identification.matches = same_size;
+        }
         let exact = identification
             .matches
             .iter()

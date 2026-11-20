@@ -118,7 +118,8 @@ CREATE TABLE IF NOT EXISTS raw_scans (
                  PRIMARY KEY(scan_id, offset)
              );
              CREATE TABLE IF NOT EXISTS raw_scan_physical (
-                 scan_id TEXT PRIMARY KEY REFERENCES raw_scans(id), physical TEXT NOT NULL
+                 scan_id TEXT NOT NULL REFERENCES raw_scans(id), physical TEXT NOT NULL,
+                 PRIMARY KEY(scan_id, physical)
              );
              CREATE TABLE IF NOT EXISTS raw_scan_changes (
                  scan_id TEXT PRIMARY KEY REFERENCES raw_scans(id), resumes INTEGER NOT NULL,
@@ -181,10 +182,11 @@ impl ScanStore {
         while let Some(row) = rows.next()? {
             let saved: Fingerprint = serde_json::from_str(&row.get::<_, String>(1)?)?;
             let saved_id: String = row.get(0)?;
+            let comparison = saved.compare(&mut reader);
             let comparison = if self.is_same_drive(disk, &saved_id)? {
-                Comparison::same_drive()
+                comparison.as_same_drive()
             } else {
-                saved.compare(&mut reader)
+                comparison
             };
             let verification = match comparison.state {
                 Verification::Different => continue,
@@ -299,15 +301,11 @@ impl ScanStore {
         let Some(now) = disk.physical_identity() else {
             return Ok(false);
         };
-        let saved: Option<String> = self
-            .connection
-            .query_row(
-                "SELECT physical FROM raw_scan_physical WHERE scan_id = ?1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(saved.as_deref() == Some(now.as_str()))
+        Ok(self.connection.query_row(
+            "SELECT count(*) > 0 FROM raw_scan_physical WHERE scan_id = ?1 AND physical = ?2",
+            params![id, now],
+            |row| row.get(0),
+        )?)
     }
 
     fn resume_with(
@@ -335,15 +333,15 @@ impl ScanStore {
         );
         let saved: Fingerprint = serde_json::from_str(&fingerprint)?;
         // The same part of the same physical drive is the scan's source whatever its blocks read
-        // now, so no marker is read for it. Markers are for another device (a clone, an image) or
-        // a drive of unknown identity, and a marker in a bad zone is skipped there, not changed.
+        // now, so what the markers say never stops it. Markers decide for another device (a
+        // clone, an image) or a drive of unknown identity. Either way a marker in a bad zone is
+        // skipped, not changed, and the markers that changed mark the regions around them stale.
+        // They are read before the database is locked, once each and within a time limit.
         let same_drive = self.is_same_drive(disk, id)?;
-        let mut comparison = if same_drive {
-            Comparison::same_drive()
-        } else {
-            // The markers are read before the database is locked, once each and within a time limit.
-            saved.compare(&mut MarkerReader::new(disk))
-        };
+        let mut comparison = saved.compare(&mut MarkerReader::new(disk));
+        if same_drive {
+            comparison = comparison.as_same_drive();
+        }
         if anyway
             && !matches!(
                 comparison.state,
@@ -369,7 +367,9 @@ impl ScanStore {
                 comparison.summary
             ),
         }
-        if comparison.state == Verification::Probable {
+        let changed =
+            comparison.state == Verification::Probable || !comparison.changed_offsets.is_empty();
+        if changed {
             // What was stored near the changed markers may be out of date. This is done before
             // the scan is bound, so a failure to mark is not left behind a resumed scan.
             self.mark_changed(id, &comparison)?;
@@ -404,14 +404,17 @@ impl ScanStore {
             "UPDATE raw_scans SET attempt_start = next_offset WHERE id = ?1",
             [id],
         )?;
-        if comparison.state == Verification::Probable {
+        if changed {
             record_changed_source(&transaction, id, &comparison)?;
-        } else if let Some(physical) = disk.physical_identity() {
-            // A scan made before drives were recognised by identity learns this one on an exact match.
-            transaction.execute(
-                "INSERT OR IGNORE INTO raw_scan_physical VALUES (?1, ?2)",
-                params![id, physical],
-            )?;
+        }
+        if comparison.state == Verification::Exact {
+            if let Some(physical) = disk.physical_identity() {
+                // A scan made before drives were recognised by identity learns this one on an exact match.
+                transaction.execute(
+                    "INSERT OR IGNORE INTO raw_scan_physical VALUES (?1, ?2)",
+                    params![id, physical],
+                )?;
+            }
         }
         transaction.commit()?;
         bindings.insert(id.into(), token);

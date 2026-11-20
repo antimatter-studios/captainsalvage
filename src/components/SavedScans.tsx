@@ -58,11 +58,12 @@ function MatchBlock({ match, currentScan, onOpen }: { match: SourceMatchRecord; 
   const [acknowledged, setAcknowledged] = useState(false);
   const { comparison } = match;
   const state = match.verification;
+  const anyway = state === "weak" || state === "different";
   return (
     <section className="saved-source" aria-label={match.label || match.lastPath}>
       <header>
         <strong>{match.label || match.lastPath.split("/").pop() || t("Stored source")}</strong>
-        <span className={state === "exact" ? "saved-state saved-state-exact" : "saved-state"}>{state === "exact" ? t("exact") : state === "probable" ? t("probable") : t("weak")}</span>
+        <span className={state === "exact" ? "saved-state saved-state-exact" : "saved-state"}>{state === "exact" ? t("exact") : state === "probable" ? t("probable") : state === "different" ? t("no match") : t("weak")}</span>
         <span className="muted">{t("{percent}% match: {matched} match, {changed} changed, {unreadable} unreadable", { percent: comparison.confidencePercent, matched: comparison.matched, changed: comparison.changed, unreadable: comparison.unreadable })}</span>
       </header>
       {state !== "exact" && <p className="warn">{fromEngine(comparison.summary)}</p>}
@@ -73,11 +74,11 @@ function MatchBlock({ match, currentScan, onOpen }: { match: SourceMatchRecord; 
         </label>
       )}
       {state === "probable" && <p className="muted">{t("After opening, the regions near the changed markers are marked, and you can scan just those again. Nothing is scanned until you ask.")}</p>}
-      {state === "weak" && <p className="warn">{t("Too few markers match to say this is the same drive. Resume anyway only if you know it is. The scan then records that it was resumed without a match.")}</p>}
+      {(state === "weak" || state === "different") && <p className="warn">{t("Too few markers match to say this is the same drive. Resume anyway only if you know it is. The scan then records that it was resumed without a match.")}</p>}
       {match.scans.length === 0 ? <p className="muted">{t("No scans are stored for it.")}</p> : (
         <ul className="saved-scans-list">
           {match.scans.map((scan) => (
-            <ScanRow key={scan.id} scan={scan} current={scan.id === currentScan} allowed={state === "weak" || canOpenFrom(state, acknowledged)} anyway={state === "weak"} onOpen={() => onOpen(scan.id, state === "probable" || state === "weak", state === "weak")} />
+            <ScanRow key={scan.id} scan={scan} current={scan.id === currentScan} allowed={anyway || canOpenFrom(state, acknowledged)} anyway={anyway} onOpen={() => onOpen(scan.id, state === "probable" || anyway, anyway)} />
           ))}
         </ul>
       )}
@@ -106,7 +107,7 @@ export function SavedScans({ diskId, extent, currentScan, choice, onOpen, onFres
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    call<ScanListing>("list_scans", { diskId, showAll: showAll || choice, ...(extent ? { extent } : {}) })
+    call<ScanListing>("list_scans", { diskId, showAll: showAll || choice, ...(choice ? { sameSize: true } : {}), ...(extent ? { extent } : {}) })
       .then((result) => { if (current) setListing(result); })
       .catch((reason) => { if (current) setFailure(String(reason)); });
     return () => { current = false; };

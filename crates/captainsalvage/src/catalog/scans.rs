@@ -482,11 +482,9 @@ impl Catalog {
         }
         let key = (!open.fresh).then_some(open.volume_key.as_str());
         let resolution = self.resolve_source(disk, open.accept, key)?;
-        if let Some(comparison) = resolution
-            .comparison
-            .as_ref()
-            .filter(|comparison| comparison.state == Verification::Probable)
-        {
+        if let Some(comparison) = resolution.comparison.as_ref().filter(|comparison| {
+            comparison.state == Verification::Probable || !comparison.changed_offsets.is_empty()
+        }) {
             // Stored work was applied on a probable match: what it holds near the changed
             // markers may be out of date.
             self.mark_changed(
@@ -586,15 +584,16 @@ impl Catalog {
     ) -> Result<(ScanRecord, SourceRecord, Comparison)> {
         let scan = self.scan(scan_id)?;
         // The same part of the same physical drive needs no marker to be recognised.
-        let comparison = if self.physical_source(disk)?.as_deref() == Some(scan.source_id.as_str())
-        {
-            Comparison::same_drive()
-        } else {
+        let same_drive = self.physical_source(disk)?.as_deref() == Some(scan.source_id.as_str());
+        let comparison = {
             let saved = self.fingerprint_of(&scan.source_id)?.context(
                 "The source of this scan has not been seen since it was stored, so it cannot be \
                  told from other drives yet. Open the volume itself, and it is found by its serial number.",
             )?;
             let mut comparison = saved.compare(&mut MarkerReader::new(disk));
+            if same_drive {
+                comparison = comparison.as_same_drive();
+            }
             if accept == Accept::Anyway
                 && !matches!(
                     comparison.state,
@@ -622,8 +621,9 @@ impl Catalog {
                 comparison.summary
             ),
         }
-        // A probable match: what was stored near the changed markers may be out of date.
-        if comparison.state == Verification::Probable {
+        // A probable match, or a drive that is the same one with markers that changed: what was
+        // stored near the changed markers may be out of date.
+        if comparison.state == Verification::Probable || !comparison.changed_offsets.is_empty() {
             self.mark_changed(
                 &scan.source_id,
                 &comparison.changed_offsets,

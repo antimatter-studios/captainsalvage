@@ -388,7 +388,7 @@ impl Catalog {
     pub fn identify(&self, disk: &RawDisk, show_all: bool) -> Result<Identification> {
         let mut reader = MarkerReader::new(disk);
         let fingerprint = Fingerprint::read_with(&mut reader);
-        let (matches, hidden) = self.compare_all(disk, &mut reader, show_all)?;
+        let (matches, hidden) = self.compare_all(disk, &mut reader, show_all, false)?;
         Ok(Identification {
             fingerprint,
             matches,
@@ -396,11 +396,34 @@ impl Catalog {
         })
     }
 
+    /// The stored sources of this length that have scans, when nothing names this device: it has
+    /// no identity (no serial number, and a first sector that cannot be read), and no marker of
+    /// it matched any of them. They are not a match, and a new source made beside them would
+    /// leave their scans unseen, so the person is shown them to resume anyway. A device with an
+    /// identity that matches none of them is another drive, and is not listed.
+    pub fn unmatched_of_size(&self, disk: &RawDisk) -> Result<Vec<SourceMatch>> {
+        if disk.physical_identity().is_some() {
+            return Ok(Vec::new());
+        }
+        let mut reader = MarkerReader::new(disk);
+        let (matches, _) = self.compare_all(disk, &mut reader, true, true)?;
+        let mut found = Vec::new();
+        for entry in matches {
+            if entry.verification == Verification::Different
+                && !self.scans(&entry.source.id)?.is_empty()
+            {
+                found.push(entry);
+            }
+        }
+        Ok(found)
+    }
+
     fn compare_all(
         &self,
         disk: &RawDisk,
         reader: &mut MarkerReader,
         show_all: bool,
+        with_unmatched: bool,
     ) -> Result<(Vec<SourceMatch>, usize)> {
         let mut statement = self.connection.prepare(&format!(
             "SELECT {SOURCE_COLUMNS}, fingerprint FROM sources
@@ -413,12 +436,20 @@ impl Catalog {
         while let Some(row) = rows.next()? {
             let source = source_row(row)?;
             let saved: Fingerprint = serde_json::from_str(&row.get::<_, String>(SOURCE_FIELDS)?)?;
+            let comparison = saved.compare(reader);
             let comparison = if same_drive.as_deref() == Some(source.id.as_str()) {
-                Comparison::same_drive()
+                comparison.as_same_drive()
             } else {
-                saved.compare(reader)
+                comparison
             };
+            let mut comparison = comparison;
             match comparison.state {
+                Verification::Different if with_unmatched => {
+                    comparison.summary = format!(
+                        "No identity and no readable markers matched. {}",
+                        comparison.summary
+                    );
+                }
                 Verification::Different | Verification::Incompatible => continue,
                 Verification::Weak if !show_all => {
                     hidden += 1;
@@ -482,6 +513,13 @@ impl Catalog {
     }
 
     fn remember_physical(&self, disk: &RawDisk, source_id: &str) -> Result<()> {
+        if let Some(hardware) = disk
+            .hardware
+            .as_ref()
+            .filter(|hardware| hardware.model.is_some() || hardware.serial.is_some())
+        {
+            self.set_hardware(source_id, hardware)?;
+        }
         if let Some(physical) = disk.physical_identity() {
             self.connection.execute(
                 "INSERT OR IGNORE INTO source_physical (physical, source_id) VALUES (?1, ?2)",
@@ -513,10 +551,14 @@ impl Catalog {
                 "The disk has been disconnected; it was not identified."
             );
             self.see(&id, &path)?;
+            // What the markers say is kept, to mark what changed stale, and decides nothing.
+            let comparison = self
+                .fingerprint_of(&id)?
+                .map(|saved| saved.compare(&mut MarkerReader::new(disk)).as_same_drive());
             return Ok(Resolution {
                 source: self.source(&id)?,
                 matched_by: MatchedBy::Physical,
-                comparison: Some(Comparison::same_drive()),
+                comparison,
                 declined: None,
             });
         }
@@ -527,7 +569,7 @@ impl Catalog {
             "The disk has been disconnected; it was not identified."
         );
         let known = self.sources_of_length(disk.length)?;
-        let (matches, _) = self.compare_all(disk, &mut reader, false)?;
+        let (matches, _) = self.compare_all(disk, &mut reader, false, false)?;
         let mut declined = None;
         if let Some(best) = matches.iter().find(|found| match found.verification {
             Verification::Exact => true,
