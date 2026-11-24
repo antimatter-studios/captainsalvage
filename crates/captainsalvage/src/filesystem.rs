@@ -260,9 +260,9 @@ impl FilesystemKind {
                 capability("rebuilds", Limited, "Disk Rebuilds can replace a file's clusters and folder links, and are read as clusters. The record, its names and its run list are never altered."),
                 capability("export", Limited, "Copies are hashed, never overwrite, and record complete or partial status. A stretch of a stream held in runs that cannot be read is written as zeros, so the file keeps its layout, and the copy is marked partial; the manifest names the unreadable byte ranges. A stream that cannot be read at all (encrypted, compressed in a way this does not decode, in other records, incomplete, or a record that changed) is reported failed, writes no file and is never filled with zeros."),
                 capability("mount_block", Limited, "Blocked by the volume UUID when macOS gives one, which it does for a real NTFS volume on a drive. When it gives none (a synthetic image, a disk image), the volume is blocked by where it is: the disk's identity (the device's own GUID, or for a disk with none a fingerprint of its first 4 KiB) with the partition's offset and length. So a disk with no GUID whose start is rewritten, or a partition that is moved or resized, is no longer recognised as blocked. macOS mounts NTFS read-only itself; only a third-party NTFS driver would write."),
-                capability("named_streams", Limited, "Alternate data streams are listed in the record details, not copied as separate files. Streams held in extension records are not followed."),
+                capability("named_streams", Supported, "Each named data stream is listed as its own file:stream entry, with its own length and bytes. Streams whose attributes are in extension records are joined by following the attribute list; incomplete, encrypted or unsupported streams say why they cannot be read."),
                 capability("hard_links", Supported, "A file with several names is listed under each, in the folder the name belongs to, with the file's size and bytes, and a copy holds it under every name. Each name is an entry of its own, told apart from the others by its place in the record's names, so a rescan does not duplicate it."),
-                capability("attribute_lists", Missing, "A file whose attributes continue in extension records is listed, with its size, but its data is not read (rust-fs-ntfs#1379)."),
+                capability("attribute_lists", Supported, "Named data streams continue across extension records and are joined when complete; limitations are reported and incomplete streams are not read short."),
                 capability("compression", Supported, "A file NTFS compressed (LZNT1) is read: each compression unit is mapped to its clusters here and decoded by the driver. Checked on synthetic images and on volumes Windows formatted and compressed files on (512, 1024 and 4096-byte clusters), where every file has the SHA-256 Windows reports. Another compression method, or a stream whose runs continue in another record, is listed and refused."),
                 capability("encryption", Missing, "EFS-encrypted files are listed and marked unreadable. BitLocker volumes are refused."),
                 capability("journal", Missing, "$LogFile and $UsnJrnl are not interpreted, and nothing is replayed onto the volume."),
@@ -449,6 +449,9 @@ pub struct RecordEntry {
     pub storage: String,
     /// The unnamed `$DATA` stream's runs, in virtual-cluster order. Empty when resident.
     pub runs: Vec<NtfsRun>,
+    /// The record has an `$ATTRIBUTE_LIST`: some of its attributes are in extension records, and a stream that is in one is
+    /// found by following the list (`ntfs_salvage::Access::extension_stream_entries`), not by this record alone.
+    pub attribute_list: bool,
 }
 
 impl RecordEntry {
