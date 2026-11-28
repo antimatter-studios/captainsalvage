@@ -8,6 +8,7 @@ use captainsalvage::source::MemorySource;
 use captainsalvage::workspace::Workspace;
 use fs_erofs::mkfs::{build_image, Node, NodeMeta};
 use fs_ext4::block_io::BlockDevice;
+use fs_ext4::checksum::linux_crc32c;
 use fs_ext4::features::FsFlavor;
 use fs_ext4::mkfs::format_filesystem_with_flavor;
 use std::collections::BTreeMap;
@@ -227,11 +228,17 @@ const EROFS_NAMES: [&str; 4] = ["big.bin", "guide.txt", "hello.txt", "link-to-fi
 fn an_erofs_image_that_claims_more_blocks_than_it_has_opens_says_so_and_still_lists_its_files() {
     let mut image = erofs_image();
     // The superblock is at byte 1024, and its block count is at byte 0x24 of it.
-    let at = 1024 + 0x24;
-    let claimed = u32::from_le_bytes(image[at..at + 4].try_into().unwrap()) + 4;
-    image[at..at + 4].copy_from_slice(&claimed.to_le_bytes());
+    let superblock = &mut image[1024..4096];
+    let at = 0x24;
+    let claimed = u32::from_le_bytes(superblock[at..at + 4].try_into().unwrap()) + 4;
+    superblock[at..at + 4].copy_from_slice(&claimed.to_le_bytes());
+    // Keep the checksum valid so only the block count is inconsistent.
+    superblock[4..8].fill(0);
+    let checksum = linux_crc32c(u32::MAX, superblock);
+    superblock[4..8].copy_from_slice(&checksum.to_le_bytes());
     let (damage, names) = opened_as("erofs-blocks", image, FilesystemKind::Erofs);
     assert!(says(&damage, SHORT_SOURCE), "{damage:?}");
+    assert!(!says(&damage, "checksum"), "{damage:?}");
     assert_eq!(names, EROFS_NAMES, "{damage:?}");
 }
 

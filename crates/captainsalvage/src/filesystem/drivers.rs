@@ -210,6 +210,12 @@ where
         range: Extent,
         sink: &mut dyn FnMut(DriverRecord) -> ControlFlow<()>,
     ) -> Result<()> {
+        let source = self.volume().source();
+        let available = source.size_bytes().saturating_sub(range.offset);
+        if available == 0 {
+            return Ok(());
+        }
+        let range = Extent::new(range.offset, range.length.min(available));
         let adapter = self.volume().adapter()?;
         let mut found: Vec<Candidate<<V::Adapter as SalvageAdapter>::Detail>> = Vec::new();
         self.volume()
@@ -857,9 +863,8 @@ pub fn entries_in_cluster(
     entries
 }
 
-/// What is wrong with a driver's volume that its own structures cannot say, because the driver is lent a source as long as the
-/// volume says it is: the source ends before the volume does (a truncated image, a partial copy). The last byte of the volume
-/// is read, and a source that has none says so.
+/// Reports when the source ends before the volume does, as with a truncated image or a partial copy.
+/// Probing the last declared byte also works for sources that cannot report their own length.
 pub fn length_findings(source: &dyn BlockSource, geometry: &VolumeGeometry) -> Option<String> {
     let last = geometry.volume_size.checked_sub(1)?;
     let mut byte = [0u8; 1];
@@ -874,16 +879,18 @@ pub fn length_findings(source: &dyn BlockSource, geometry: &VolumeGeometry) -> O
     }
 }
 
-/// Opens the volume through its driver, over the source with the saved structures read in place of the disk's own.
+/// Opens the driver over the source with the saved structures read in place of the disk's own.
+/// Bound the driver's read windows to the known source length so it can scan intact metadata near the end of a short image.
 pub fn open(
     source: &Arc<dyn BlockSource>,
     geometry: &VolumeGeometry,
     structures: &StructureCopy,
     driver: &'static RegisteredDriver,
 ) -> Result<Box<dyn DriverAccess>> {
+    let length = source.byte_len().unwrap_or(geometry.volume_size);
     (driver.open)(Arc::new(Overlay::new(
         Arc::clone(source),
-        geometry.volume_size,
+        length.min(geometry.volume_size),
         vec![(0, structures.main.clone())],
     )))
 }

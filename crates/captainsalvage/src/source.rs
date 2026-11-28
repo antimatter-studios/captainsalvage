@@ -27,6 +27,10 @@ pub struct ReadStats {
 pub trait BlockSource: Send + Sync {
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()>;
     fn read_stats(&self) -> ReadStats;
+    /// The source's byte length, when known independently of the filesystem.
+    fn byte_len(&self) -> Option<u64> {
+        None
+    }
     /// True once the device itself has gone, as opposed to one bad spot on it. Nothing it
     /// returned after that says anything about the data, so nothing may be judged by it.
     fn is_gone(&self) -> bool {
@@ -101,6 +105,11 @@ impl FileSource {
 }
 
 impl BlockSource for FileSource {
+    fn byte_len(&self) -> Option<u64> {
+        let metadata = self.file.metadata().ok()?;
+        metadata.is_file().then(|| metadata.len())
+    }
+
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
         if self.is_gone() {
             return Err(io::Error::from_raw_os_error(libc::ENXIO));
@@ -163,6 +172,10 @@ impl MemorySource {
 }
 
 impl BlockSource for MemorySource {
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.data.len() as u64)
+    }
+
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
         let start = offset as usize;
         match self.reads_left.load(Ordering::Relaxed) {
