@@ -136,6 +136,21 @@ fn a_volume_is_read_through_its_saved_superblock_when_the_disks_own_is_written_o
 }
 
 #[test]
+fn a_damaged_superblock_opens_and_reports_its_damage() {
+    let mut image = image(FsFlavor::Ext4, 4096);
+    // ext4's superblock checksum is the final word of the 1024-byte structure.
+    // A single bit flip leaves the identifying magic and geometry intact.
+    image[2044] ^= 1;
+
+    let volume = open(image);
+    assert_eq!(volume.kind, FilesystemKind::Ext4);
+    assert!(
+        !volume.damage.is_empty(),
+        "the damaged volume reported clean"
+    );
+}
+
+#[test]
 fn the_support_table_comes_from_what_the_driver_lacks() {
     let table = FilesystemKind::Ext4.capabilities();
     let row = |feature: &str| table.iter().find(|row| row.feature == feature).unwrap();
