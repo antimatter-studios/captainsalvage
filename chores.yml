@@ -144,20 +144,24 @@ tasks:
   # read from GitHub. No `sources` on any of these: the answer lives on GitHub and changes when
   # somebody files an issue or opens a pull request, so no file here can say it is up to date.
   # Each repository's answer is kept for AM_GITHUB_CACHE_TTL seconds (600); -- --no-cache asks anyway.
-  overview:summary:
+  overview:summary: &overview-summary
     desc: Counts only, one row per repository, no issue detail
     cmds:
       - scripts/am-overview --summary {{.CLI_ARGS}}
 
-  overview:list:
+  overview:list: &overview-list
     desc: Every repository in turn, each with its issue numbers, titles and pull requests
     cmds:
       - scripts/am-overview --list {{.CLI_ARGS}}
 
-  overview:tsv:
+  overview:tsv: &overview-tsv
     desc: The detail rows as TSV, for piping somewhere else
     cmds:
       - scripts/am-overview --tsv {{.CLI_ARGS}}
+
+  overview.summary: *overview-summary
+  overview.list: *overview-list
+  overview.tsv: *overview-tsv
 
   pr:list:
     desc: Every pull request across the repositories (add -- --state open, --tsv, ...)

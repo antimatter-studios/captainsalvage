@@ -1,0 +1,973 @@
+#!/usr/bin/env bash
+#
+# pipeline-monitor — one sweep over every constellation repository, starting
+# at most one worker agent per repository.
+#
+#   scripts/pipeline-monitor              sweep and start workers
+#   scripts/pipeline-monitor --dry-run    decide and report, make no changes on GitHub
+#   scripts/pipeline-monitor --results    show the latest worker state per repo; no dispatch
+#   scripts/pipeline-monitor --project NAME   only that project (repeatable)
+#   scripts/pipeline-monitor --mode merge|prs|issues|all   one lane (default all):
+#       merge  queue or merge green PRs only, no workers
+#       prs    repair failing or conflicting PRs only
+#       issues work actionable issues only
+#     prs and issues keep separate worker slots per repository, so they never block each other.
+#
+# THE REPOSITORY LIST comes from scripts/constellation-repositories.sh as it
+# is on origin/main, not as it is in this checkout. The script fetches main
+# first; when the fetch fails (no SSH key loaded, say), it reads the file from
+# GitHub's main branch through `gh api` instead, and says so.
+#
+# FOR EACH REPOSITORY (horizontal mode):
+#   - Queue or squash-merge the oldest green, merge-ready PR targeting the
+#     default branch.
+#   - Otherwise one worker goes to the candidate attempted least recently:
+#     a PR with conflicts or failing checks, or an actionable open issue that
+#     no open PR names yet (captainsalvage: issues only when it has no open
+#     PR). Attempts are counted per item and PR head in attempts.tsv under the
+#     state directory; an item tried STUCK_AFTER (5) times on the same head is
+#     labelled `stuck` and skipped, for the pipeline-failure lane. One failing
+#     item never holds up the rest of a repository.
+#     Leave drafts, held PRs, and PRs already in the merge queue alone.
+#   - An issue worker opens its pull request on top of the repository's one
+#     stack (captainsalvage: only when no PR is open). An issue
+#     is not actionable when it carries a label in SKIP_LABELS (or one that
+#     starts with claim/ or worker/). It is blocked when GitHub lists an open
+#     blocking issue, or when its body says "blocked by #N", "depends on #N"
+#     or "waiting on #N" and #N is still open.
+#
+# SELECTING A WORKER. Each dispatch asks `chore global:agents:next` for the
+# account, then runs the cheap model on it: claude (CLAUDE_CONFIG_DIR set to
+# the account's directory) or codex (CODEX_HOME likewise). The effort level
+# comes from the task: the size of the pull request, how many checks fail,
+# the issue's length and labels.
+#
+# A WORKER RUNS DETACHED. Its pid and per-run log are kept under
+#   ${XDG_STATE_HOME:-~/.local/state}/pipeline-monitor/
+# and while that pid is alive the repository is skipped. Each sweep reports
+# newly finished workers, including their result or that none was captured.
+# A worker counts as started only if alive after DISPATCH_SETTLE seconds.
+#
+# EVERY REPOSITORY GETS ONE OUTCOME: queued, merged, worker started,
+# failure, or skipped. A failure in one repository never ends the sweep.
+#
+# --plan DIR picks the work exactly as a normal sweep does and counts the try,
+# but starts no worker: it writes DIR/plan.jsonl (one line per repository) and
+# DIR/<project>.prompt for the caller to hand to a delegated agent.
+#
+# Exit status: 0 when no repository failed, 1 when one or more did, 2 for
+# setup or usage errors.
+#
+# Environment:
+#   PIPELINE_MONITOR_STATE      state directory (see above)
+#   PIPELINE_MONITOR_CLAUDE_MODEL   cheap Claude model (claude-haiku-5-5)
+#   PIPELINE_MONITOR_CODEX_MODEL    cheap Codex model (gpt-6-luna)
+#   PIPELINE_MONITOR_SKIP_LABELS    space-separated labels that make an issue
+#                                   not actionable (see SKIP_LABELS below)
+#   PIPELINE_MONITOR_SETTLE     seconds a worker must survive to count (5)
+#   PIPELINE_MONITOR_TIMEBOX    minutes each worker is told to spend (10)
+#   PIPELINE_MONITOR_STUCK_AFTER    attempts on one item and head before `stuck` (5)
+#   PIPELINE_MONITOR_PROJECTS_DIR   where local clones live (~/projects)
+set -uo pipefail
+export GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0
+
+# A one-key GitHub SSH agent for this run and every worker it starts.
+eval "$(chore global.ssh.github)" || echo 'pipeline-monitor: chore global.ssh.github failed; git over SSH may be refused' >&2
+# Proof the agent works: GitHub answers "Hi <user>! You've successfully authenticated" (exit 1 is normal).
+echo "pipeline-monitor: ssh -T git@github.com: $(ssh -T git@github.com 2>&1 | head -1)" >&2
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+LIST_PATH="scripts/constellation-repositories.sh"
+
+STATE_DIR="${PIPELINE_MONITOR_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/pipeline-monitor}"
+[[ "$STATE_DIR" = /* ]] || STATE_DIR="$PWD/$STATE_DIR"
+ATTEMPTS="$STATE_DIR/attempts.tsv"   # set here: the collect step at startup refunds killed tries
+CLAUDE_MODEL="${PIPELINE_MONITOR_CLAUDE_MODEL:-claude-haiku-5-5}"
+CODEX_MODEL="${PIPELINE_MONITOR_CODEX_MODEL:-gpt-6-luna}"
+QUEUE_FAILURE_LIMIT="${PIPELINE_MONITOR_QUEUE_FAILURE_LIMIT:-2}"
+SKIP_LABELS="${PIPELINE_MONITOR_SKIP_LABELS:-claimed later prove-it question wontfix invalid duplicate blocked on-hold needs-owner stuck}"
+STUCK_AFTER="${PIPELINE_MONITOR_STUCK_AFTER:-5}"
+DISPATCH_SETTLE="${PIPELINE_MONITOR_SETTLE:-5}"
+TIMEBOX="${PIPELINE_MONITOR_TIMEBOX:-10}"
+PROJECTS_DIR="${PIPELINE_MONITOR_PROJECTS_DIR:-$HOME/projects}"
+
+DRY_RUN=0
+PLAN_DIR=""
+RESULTS_ONLY=0
+MODE=all
+ONLY=()
+
+usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY_RUN=1 ;;
+        --plan) [ $# -ge 2 ] || { echo "pipeline-monitor: --plan needs a directory" >&2; exit 2; }
+                PLAN_DIR="$2"; shift ;;
+        --results) RESULTS_ONLY=1 ;;
+        --mode) [ $# -ge 2 ] || { echo "pipeline-monitor: --mode needs merge|prs|issues|all" >&2; exit 2; }
+                MODE="$2"; shift
+                case "$MODE" in merge|prs|issues|all) ;; *) echo "pipeline-monitor: unknown mode $MODE" >&2; exit 2 ;; esac ;;
+        --project) [ $# -ge 2 ] || { echo "pipeline-monitor: --project needs a name" >&2; exit 2; }
+                   ONLY+=("$2"); shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "pipeline-monitor: unknown argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# Worker slot: prs and issues lanes each keep their own pid per repository.
+slot_name() { case "$MODE" in prs|issues) echo "$1.$MODE" ;; *) echo "$1" ;; esac; }
+
+selected_project() {
+    local name
+    [ "${#ONLY[@]}" -ne 0 ] || return 0
+    for name in "${ONLY[@]}"; do
+        [ "$name" != "$1" ] || return 0
+    done
+    return 1
+}
+
+read_worker() {
+    local project="$1" run_name=''
+    WORKER_PID=''
+    WORKER_RUN=''
+    local slot; slot="$(slot_name "$project")"
+    WORKER_LOG="$STATE_DIR/$slot.log"
+    WORKER_REPORTED="$STATE_DIR/$slot.legacy-reported"
+    [ -f "$STATE_DIR/$slot.pid" ] || return 1
+    {
+        read -r WORKER_PID || return 1
+        read -r run_name || true
+    } < "$STATE_DIR/$slot.pid"
+    [[ "$WORKER_PID" =~ ^[1-9][0-9]*$ ]] || return 1
+    if [[ "$run_name" == "$slot.run."* && "$run_name" != */* ]]; then
+        WORKER_RUN="$STATE_DIR/$run_name"
+        WORKER_LOG="$WORKER_RUN/worker.log"
+        WORKER_REPORTED="$WORKER_RUN/reported"
+    fi
+}
+
+worker_running() {
+    if [ -n "$WORKER_RUN" ] && [ -f "$WORKER_RUN/exit" ]; then return 1; fi
+    kill -0 "$WORKER_PID" 2>/dev/null
+}
+
+worker_elapsed() {
+    ps -o etime= -p "$WORKER_PID" 2>/dev/null | awk '{$1=$1; print}'
+}
+
+worker_result() {
+    local source="$1" kind="$2"
+    [ -f "$source" ] || return 0
+    tail -c 16384 "$source" | LC_ALL=C tr -d '\000-\010\013-\037\177' | awk -v kind="$kind" '
+        kind == "result" && /^PIPELINE_RESULT: [^[:space:]]/ { result = substr($0, 18) }
+        kind == "legacy" && previous == "tokens used" && /^[0-9,]+$/ { final = 1; result = "" }
+        kind == "legacy" && final && /^PR: / { result = $0 }
+        { previous = $0 }
+        END { if (length(result)) print substr(result, 1, 700) }'
+}
+
+refund_attempt() {  # project, worker-log header ("=== <time> issue #N, try …" or "=== <time> PR #N …")
+    local project="$1" header="$2" kind number
+    case "$header" in
+        *" issue #"*) kind=issue; number="${header#* issue #}" ;;
+        *" PR #"*) kind=pr; number="${header#* PR #}" ;;
+        *) return 1 ;;
+    esac
+    number="${number%%[!0-9]*}"
+    [ -n "$number" ] && [ -f "$ATTEMPTS" ] || return 1
+    [ "$DRY_RUN" = 1 ] && return 0
+    # Decrement the most recent entry for this item; drop it when it reaches zero.
+    awk -F'\t' -v OFS='\t' -v p="$project" -v k="$kind" -v n="$number" '
+        { line[NR] = $0; if ($1 == p && $2 == k && $3 == n && $6 + 0 >= best) { best = $6 + 0; hit = NR } }
+        END { for (i = 1; i <= NR; i++) {
+                  if (i == hit) { split(line[i], f, "\t"); f[5]--; if (f[5] > 0) print f[1], f[2], f[3], f[4], f[5], f[6] }
+                  else print line[i] }
+              exit hit ? 0 : 1 }' "$ATTEMPTS" > "$ATTEMPTS.tmp" && mv "$ATTEMPTS.tmp" "$ATTEMPTS"
+}
+
+report_worker() {
+    local project="$1" mode="$2" result status='exit not recorded' elapsed
+    read_worker "$project" || return 1
+    if worker_running; then
+        [ "$mode" = snapshot ] || return 1
+        elapsed="$(worker_elapsed)"
+        printf '%-24s worker running — %s (pid %s, log %s)\n' "$project" "${elapsed:-elapsed unknown}" "$WORKER_PID" "$WORKER_LOG"
+        return 0
+    fi
+    if [ "$mode" = collect ] && [ -f "$WORKER_REPORTED" ]; then return 1; fi
+    if [ -n "$WORKER_RUN" ]; then
+        if [ -f "$WORKER_RUN/exit" ]; then
+            status="exit $(cat "$WORKER_RUN/exit")"
+            result="$(worker_result "$WORKER_RUN/final" result)"
+        else
+            result=''
+            status='exit not recorded, so the wrapper itself was killed, likely by SIGKILL'
+            # A killed worker made no attempt at the item: give its try back, so outside kills never earn `stuck`.
+            if [ "$mode" = collect ] && [ ! -f "$WORKER_REPORTED" ]; then
+                refund_attempt "$project" "$(head -1 "$WORKER_LOG" 2>/dev/null)" && status="$status; try refunded"
+            fi
+        fi
+        if [ -f "$WORKER_RUN/signal" ]; then
+            status="$status; signals received: $(tr '\n' ' ' < "$WORKER_RUN/signal" | sed 's/ $//')"
+        fi
+    else
+        result="$(worker_result "$WORKER_LOG" legacy)"
+    fi
+    if [ -n "$result" ]; then
+        printf '%-24s worker result — %s (%s; log %s)\n' "$project" "$result" "$status" "$WORKER_LOG"
+    else
+        printf '%-24s no result — worker stopped without a report (%s; log %s)\n' "$project" "$status" "$WORKER_LOG"
+    fi
+    if [ "$mode" = collect ]; then
+        : > "$WORKER_REPORTED" || printf 'pipeline-monitor: %s: could not acknowledge result\n' "$project" >&2
+    fi
+    return 0
+}
+
+report_workers() {
+    local path project count=0
+    [ "$MODE" = merge ] && return 0
+    for path in "$STATE_DIR"/*.pid; do
+        [ -f "$path" ] || continue
+        project="${path##*/}"; project="${project%.pid}"
+        case "$MODE:$project" in
+            prs:*.prs) project="${project%.prs}" ;;
+            issues:*.issues) project="${project%.issues}" ;;
+            all:*.prs|all:*.issues|prs:*|issues:*) continue ;;
+        esac
+        if selected_project "$project" && report_worker "$project" "$1"; then count=$((count + 1)); fi
+    done
+    if [ "$1" = snapshot ] && [ "$count" -eq 0 ]; then echo 'pipeline-monitor: no worker records'; fi
+}
+
+if [ "$RESULTS_ONLY" = 1 ]; then
+    report_workers snapshot
+    exit 0
+fi
+
+for tool in gh jq git; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "pipeline-monitor: $tool is required" >&2; exit 2; }
+done
+
+if [ "$DRY_RUN" != 1 ]; then
+    command -v flock >/dev/null 2>&1 || { echo 'pipeline-monitor: flock is required for live sweeps' >&2; exit 2; }
+    mkdir -p "$STATE_DIR" || exit 2
+    exec 9>"$STATE_DIR/sweep.$MODE.lock" || exit 2
+    if ! flock -n 9; then
+        echo 'pipeline-monitor: skipped — another sweep holds the dispatch lock'
+        exit 0
+    fi
+    report_workers collect
+fi
+
+# --- On start: the repository list from origin/main -------------------------
+
+# The list file's text as it is on main. git first; gh when git cannot fetch.
+read_list_from_main() {
+    local err slug
+    if err="$(git -C "$REPO_ROOT" fetch --quiet origin main 2>&1)"; then
+        git -C "$REPO_ROOT" show "origin/main:$LIST_PATH"
+        return
+    fi
+    echo "pipeline-monitor: git fetch origin main failed (${err%%$'\n'*}); reading main through gh api" >&2
+    slug="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)" || slug=""
+    [ -n "$slug" ] || slug="antimatter-studios/captainsalvage"
+    github_read api -H 'Accept: application/vnd.github.raw' "repos/$slug/contents/$LIST_PATH?ref=main"
+}
+
+github_read() {
+    local response
+    if ! response="$(gh "$@" 2>&1)"; then
+        case "$response" in
+            *'HTTP 500'*|*'HTTP 502'*|*'HTTP 503'*|*'HTTP 504'*|*'connection reset'*|*'i/o timeout'*)
+                gh "$@"
+                return ;;
+        esac
+        printf '%s\n' "$response" >&2
+        return 1
+    fi
+    printf '%s\n' "$response"
+}
+
+list_text="$(read_list_from_main)" || { echo "pipeline-monitor: could not read $LIST_PATH from main" >&2; exit 2; }
+# The file only assigns an array; source it in a child shell and print the entries.
+entries="$(bash -ec '. /dev/stdin; printf "%s\n" "${CONSTELLATION_REPOSITORIES[@]}"' <<<"$list_text")" || exit 2
+REPOSITORIES=()
+while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    if [[ ! "$entry" =~ ^[a-zA-Z0-9_-]+:[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]; then
+        echo "pipeline-monitor: invalid repository entry: $entry" >&2
+        exit 2
+    fi
+    REPOSITORIES+=("$entry")
+done <<<"$entries"
+[ "${#REPOSITORIES[@]}" -gt 0 ] || { echo "pipeline-monitor: CONSTELLATION_REPOSITORIES is empty on main" >&2; exit 2; }
+
+if [ "${#ONLY[@]}" -gt 0 ]; then
+    kept=()
+    for entry in "${REPOSITORIES[@]}"; do
+        for name in "${ONLY[@]}"; do
+            if [ "${entry%%:*}" = "$name" ]; then kept+=("$entry"); break; fi
+        done
+    done
+    [ "${#kept[@]}" -gt 0 ] || { echo "pipeline-monitor: no project named ${ONLY[*]}" >&2; exit 2; }
+    REPOSITORIES=("${kept[@]}")
+fi
+
+# --- Outcomes --------------------------------------------------------------
+
+OUTCOME_NAMES=()
+OUTCOME_TEXTS=()
+FAILED=0
+MERGE_FAILED=0
+
+record() {  # project, outcome text
+    case "$2" in
+        'dispatch failed'*) FAILED=$((FAILED + 1)) ;;
+        'merge failed'*) MERGE_FAILED=$((MERGE_FAILED + 1)) ;;
+    esac
+    OUTCOME_NAMES+=("$1")
+    OUTCOME_TEXTS+=("$2")
+    printf '%-24s %s\n' "$1" "$2"
+}
+
+# --- Function: Selecting a delegate worker ---------------------------------
+
+# Effort from the task's complexity. Each scorer prints medium or high.
+effort_for_pr() {  # pr json, reason (conflicts|failing)
+    local pr="$1" reason="$2" size failed
+    size="$(jq '.additions + .deletions' <<<"$pr")"
+    failed="$(jq '[.checks[] | select(.bad)] | length' <<<"$pr")"
+    if [ "$reason" = conflicts ]; then
+        if [ "$size" -lt 300 ]; then echo medium; else echo high; fi
+    else
+        if [ "$size" -lt 300 ] && [ "$failed" -le 1 ]; then echo medium
+        else echo high; fi
+    fi
+}
+
+effort_for_issue() {  # issue json
+    local issue="$1" length labels
+    length="$(jq '.body | length' <<<"$issue")"
+    labels=" $(jq -r '[.labels[]] | join(" ")' <<<"$issue") "
+    case "$labels" in *" good first issue "*|*" documentation "*) echo medium; return ;; esac
+    if [ "$length" -lt 800 ] && [[ "$labels" != *" driver "* ]]; then echo medium
+    else echo high; fi
+}
+
+# Start one worker. Prints the outcome text; returns 1 when the dispatch failed.
+dispatch() {  # project, slug, effort, task label, prompt
+    local project="$1" slug="$2" effort="$3" label="$4" prompt="$5"
+    local pick type dir account workdir pidfile run logfile pid warning rc
+    local command=() model
+
+    if [ "$DRY_RUN" = 1 ]; then
+        echo "skipped — dry run: would start a $effort-effort worker for $label"
+        return 0
+    fi
+    # PLAN MODE: pick the work and count the try, but start no process. The caller
+    # (the Constellation lane) starts the worker as a delegated agent, because
+    # detached `claude -p` workers kept being SIGKILLed on this Mac.
+    if [ -n "$PLAN_DIR" ]; then
+        mkdir -p "$PLAN_DIR" || { echo "dispatch failed — cannot create plan directory $PLAN_DIR"; return 1; }
+        printf '%s\n' "$prompt" > "$PLAN_DIR/$project.prompt" || { echo 'dispatch failed — cannot write plan prompt'; return 1; }
+        jq -cn --arg project "$project" --arg slug "$slug" --arg effort "$effort" --arg label "$label" \
+            --arg prompt "$PLAN_DIR/$project.prompt" \
+            '{project:$project, slug:$slug, effort:$effort, label:$label, prompt:$prompt}' >> "$PLAN_DIR/plan.jsonl" ||
+            { echo 'dispatch failed — cannot write plan line'; return 1; }
+        echo "planned — $effort-effort worker for $label (prompt $PLAN_DIR/$project.prompt)"
+        return 0
+    fi
+
+    if ! command -v chore >/dev/null 2>&1; then
+        echo 'dispatch failed — chore is not available'
+        return 1
+    fi
+    pick="$(chore global:agents:next --effort "$effort")" || {
+        rc=$?
+        echo "dispatch failed — chore global:agents:next exited $rc${pick:+: $pick}"
+        return 1
+    }
+    type="$(jq -r '.type // empty' <<<"$pick" 2>/dev/null)"
+    account="$(jq -r '.account // empty' <<<"$pick" 2>/dev/null)"
+    effort="$(jq -r '.effort // empty' <<<"$pick" 2>/dev/null)"
+    warning="$(jq -r '.warning // empty' <<<"$pick" 2>/dev/null)"
+    [ -z "$warning" ] || printf 'pipeline-monitor: %s: %s\n' "$project" "$warning" >&2
+    if [ -z "$type" ] || [[ "$account" != "$type-"?* ]] || [[ "$effort" != medium && "$effort" != high ]]; then
+        echo "dispatch failed — chore global:agents:next gave no usable account and effort: $(tr '\n' ' ' <<<"$pick")"
+        return 1
+    fi
+    dir="$(jq -r --arg a "${account#*-}" --arg t "$type" \
+        '.[$a] | select(.type == $t) | .directory // empty' "$HOME/.config/chore/agent-profiles.json" 2>/dev/null)"
+    dir="${dir/#\~/$HOME}"
+    if [ -z "$dir" ] || [ ! -d "$dir" ]; then
+        echo "dispatch failed — no config directory for account $account in ~/.config/chore/agent-profiles.json"
+        return 1
+    fi
+
+    workdir="$PROJECTS_DIR/$project"
+    if ! git -C "$workdir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        workdir="$PROJECTS_DIR/worktrees/$project"
+        mkdir -p "$workdir" || { echo 'dispatch failed — could not create worker directory'; return 1; }
+    fi
+    # Workers read gh's token from the macOS keychain, which a detached worker session cannot always open
+    # (2026-11-27: "gh keyring token invalid", API unreachable). Hand it the token directly instead.
+    # The token goes into the worker's environment, never onto a command line: every process in the chain
+    # (perl, nohup, the wrapper bash that lives as long as the worker) would show it to `ps`.
+    local gh_token
+    gh_token="$(gh auth token 2>/dev/null)" || gh_token=""
+    case "$type" in
+        claude)
+            model="$CLAUDE_MODEL"
+            command=(env CLAUDE_CONFIG_DIR="$dir" claude -p "$prompt" --model "$model" --effort "$effort" --name "pipeline-$project" --permission-mode bypassPermissions) ;;
+        codex)
+            model="$CODEX_MODEL"
+            command=(env CODEX_HOME="$dir" codex exec --dangerously-bypass-approvals-and-sandbox -m "$model" -c "model_reasoning_effort=\"$effort\"" -C "$workdir" "$prompt") ;;
+        *)
+            echo "dispatch failed — account $account has unknown type $type"
+            return 1 ;;
+    esac
+
+    pidfile="$STATE_DIR/$(slot_name "$project").pid"
+    run="$(mktemp -d "$STATE_DIR/$(slot_name "$project").run.XXXXXXXX")" || { echo 'dispatch failed — cannot create worker state'; return 1; }
+    logfile="$run/worker.log"
+    printf '=== %s %s on %s (%s), effort %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$label" "$account" "$type" "$effort" > "$logfile" || {
+        echo "dispatch failed — cannot write worker log $logfile"
+        return 1
+    }
+    # A new session and process group: the shell that ran this sweep (a scheduled agent turn) kills its own
+    # process group when it ends, which took long-running workers down with it, mid-task and with no exit recorded.
+    (cd "$workdir" && { [ -z "$gh_token" ] || export GH_TOKEN="$gh_token"; } && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec: $!"' nohup /bin/bash -c '
+        run="$1"; shift
+        # A worker is its own session, not a child of the agent that ran this sweep. Inherited session markers
+        # (CLAUDE_PID, CLAUDE_CODE_CHILD_SESSION, the messaging socket, T3CODE_THREAD_ID) tied it to that agent,
+        # and workers were SIGKILLed about two minutes after it went idle, with no exit and no signal recorded.
+        for v in $(compgen -e); do
+            case "$v" in
+                CLAUDE_CODE_*|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|AI_AGENT|T3CODE_THREAD_ID|T3CODE_DESKTOP_HOST_SCOPE|CODEX_THREAD_ID|CODEX_SANDBOX*) unset "$v" ;;
+            esac
+        done
+        # Record any catchable signal (time and name) so a worker that dies without an exit says why.
+        for sig in HUP INT TERM QUIT PIPE USR1 USR2; do
+            trap "printf \"%s %s\\n\" \"\$(date -u +%FT%TZ)\" $sig >> \"\$run/signal\"" "$sig"
+        done
+        "$@" > "$run/final"
+        status=$?
+        cat "$run/final"
+        printf "%s\n" "$status" > "$run/exit.tmp" && mv -f "$run/exit.tmp" "$run/exit"
+        exit "$status"
+    ' pipeline-worker "$run" "${command[@]}") >>"$logfile" 2>&1 </dev/null 9>&- &
+    pid=$!
+    if ! { printf '%s\n%s\n' "$pid" "${run##*/}" > "$run/pid.tmp" && mv -f "$run/pid.tmp" "$pidfile"; }; then
+        echo "dispatch failed — launched pid $pid but could not record it in $pidfile; check $logfile"
+        return 1
+    fi
+    sleep "$DISPATCH_SETTLE"
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "dispatch failed — worker exited within ${DISPATCH_SETTLE}s (log $logfile)"
+        return 1
+    fi
+    echo "worker started — $label, $account ($model), effort $effort, pid $pid, log $logfile"
+}
+
+# The rules every worker gets, whatever its task.
+common_rules() {  # project, slug
+    cat <<EOF
+This is your own assignment from the agent that started you; carry it out now.
+
+Repository: $2 (local clone, if present: $PROJECTS_DIR/$1).
+- Never work in the main checkout. Make a new git worktree under $PROJECTS_DIR/worktrees/$1/, or clone fresh into a new directory there.
+- Read the repository's AGENTS.md and CLAUDE.md first and follow them: pull request titles, changelog fragments, commit rules.
+- Never use --no-verify. Never force-push a branch other than the one this task names. Never merge a pull request.
+- Rebasing your own branch onto the current base and force-pushing it with --force-with-lease is pre-approved by the owner: do it when the branch is behind; never stop to ask. Never touch pull requests by external contributors.
+- Do not dispatch another agent. Timebox this assignment to ${TIMEBOX} minutes; report concrete progress and the next step if unfinished.
+- Do not wait for CI. Push, then finish.
+- Newer code wins. This item may be older than the code around it: before changing anything, read what merged to the default branch since the issue was filed or the branch was cut (git log origin/<default> -- <the files you will touch>, and the merged PRs that touched them).
+  - Example: this issue fixes a v1 API, and a newer merged PR replaced it with a v2 API. Fix the v2 path, or the behaviour the issue describes in its v2 form. Never bring the v1 function, name or call path back, and never route callers back to it.
+  - When syncing a branch onto a newer base or resolving a conflict, keep the base's newer code and design and re-apply only this task's intent on top of it. Never restore code, names, APIs or structure the base removed or replaced, and never undo a newer pull request's change.
+  - If the newer design already fixes what the issue asks, comment with the merged PR that did it and close the issue as completed (or say so in the PR). If the change no longer fits and adapting it would change what the task means, comment once and add needs-owner.
+- If the task needs a decision only the owner can make, add the label needs-owner to the issue or pull request (create it if missing), comment once saying what is needed, and stop. Never comment again where needs-owner is already set. A clash between your own instructions (wording, closing keywords, CI waiting rules) is not an owner decision: resolve it with these rules.
+- Leave unpushed work intact. Never delete files or worktrees without explicit permission.
+- End with a single plain-text line starting exactly with PIPELINE_RESULT: followed by what changed, what you pushed (PR URL and head SHA, or none), which validation ran, and any blocker or next step. Write it even if you could not make progress. Do not put it in a code fence.
+EOF
+}
+
+# --- Function: An existing PR ----------------------------------------------
+
+PR_QUERY='query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    pullRequests(states: OPEN, first: 25, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id number title url body isDraft headRefName headRefOid baseRefName mergeable additions deletions
+        closingIssuesReferences(first: 20) { nodes { number } }
+        mergeStateStatus reviewDecision isInMergeQueue isMergeQueueEnabled
+        autoMergeRequest { enabledAt }
+        author { login }
+        labels(first: 30) { nodes { name } }
+        commits(last: 1) { nodes { commit { oid statusCheckRollup { state
+          contexts(first: 100) { nodes {
+            __typename
+            ... on CheckRun { name status conclusion detailsUrl }
+            ... on StatusContext { context state targetUrl }
+          } }
+        } } } }
+      }
+    }
+  }
+}'
+
+# Each pull request, flattened: its checks as {name, url, bad, pending}.
+PR_JQ='{total: (.[0].totalCount), defaultBase: .[0].defaultBase, prs: [.[].nodes[] | {
+  id, number, title, url, isDraft, headRefName, baseRefName, mergeable, additions, deletions,
+  mergeStateStatus, reviewDecision, isInMergeQueue, isMergeQueueEnabled,
+  autoMerge: (.autoMergeRequest != null),
+  release: ($slug == "antimatter-studios/captainsalvage" and (.headRefName | startswith("release/"))),
+  onHold: (.isDraft or .author.login != "christhomas" or
+    ((.title // "") | test("^red:"; "i")) or
+    any((.labels.nodes // [])[]; .name | ascii_downcase | IN("on-hold", "needs-owner", "do-not-merge", "do not merge", "stuck")) or
+    ($slug == "antimatter-studios/rust-fs-xfs" and .number == 620 and
+     .commits.nodes[0].commit.oid == "e03683fc419982751e64c7726e11b845b653b301")),
+  head: (.headRefOid // .commits.nodes[0].commit.oid // ""),
+  mentions: ([(.closingIssuesReferences.nodes // [])[].number] +
+    [(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part\\s+of|chain\\s+for)\\s+#([0-9]+)") | .[0] | tonumber] | unique),
+  checkedHead: .commits.nodes[0].commit.oid,
+  rollup: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
+  checks: [(.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])[] |
+    if .__typename == "CheckRun" then
+      {name, url: .detailsUrl,
+       bad: ((.conclusion // "") | IN("FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")),
+       pending: (.status != "COMPLETED")}
+    else
+      {name: .context, url: .targetUrl, bad: (.state | IN("FAILURE", "ERROR")), pending: (.state | IN("PENDING", "EXPECTED"))}
+    end]
+}]}'
+
+ENQUEUE_QUERY='mutation($id: ID!, $head: GitObjectID!) {
+  enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
+    mergeQueueEntry { id }
+  }
+}'
+
+merge_ready_pr() {
+    local project="$1" slug="$2" pr="$3" number url head output action
+    number="$(jq -r .number <<<"$pr")"
+    url="$(jq -r .url <<<"$pr")"
+    head="$(jq -r .head <<<"$pr")"
+    if jq -e '.isMergeQueueEnabled' <<<"$pr" >/dev/null; then
+        action=queue
+    else
+        action=squash-merge
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        record "$project" "skipped — dry run: would $action PR #$number ($url)"
+        return
+    fi
+    if [ "$action" = queue ]; then
+        # The same head failing the merge queue twice fails it every time: stop re-queuing and park it for repair.
+        # A queue branch is named after the merge group, not the PR head, so count this PR's failed queue runs
+        # created after its head commit was pushed.
+        local queue_failures head_date
+        head_date="$(gh api "repos/$slug/commits/$head" --jq .commit.committer.date 2>/dev/null || echo 9999)"
+        queue_failures="$(gh run list -R "$slug" --event merge_group --limit 100 --json headBranch,conclusion,createdAt \
+            --jq "[.[] | select((.headBranch | test(\"^gh-readonly-queue/[^/]+/pr-$number-\")) and .conclusion == \"failure\" and .createdAt > \"$head_date\")] | length" 2>/dev/null || echo 0)"
+        if [ "${queue_failures:-0}" -ge "$QUEUE_FAILURE_LIMIT" ]; then
+            gh label create on-hold -R "$slug" --color BFD4F2 --description "Parked on purpose; the pipeline monitor skips it" >/dev/null 2>&1 || true
+            gh pr edit "$number" -R "$slug" --add-label on-hold >/dev/null 2>&1 &&
+                gh pr comment "$number" -R "$slug" --body "The pipeline monitor stopped re-queuing this pull request: head \`${head:0:8}\` has failed the merge queue $queue_failures times, so another try would fail the same way. Labelled \`on-hold\`. Fix the failing checks, push, and remove the label." >/dev/null 2>&1
+            record "$project" "held — PR #$number ($url) failed the merge queue $queue_failures times on head ${head:0:8}; labelled on-hold for repair"
+            return
+        fi
+        if output="$(gh api graphql -f query="$ENQUEUE_QUERY" -f id="$(jq -r .id <<<"$pr")" -f head="$head" 2>&1)" &&
+           jq -e '(.errors // [] | length) == 0 and (.data.enqueuePullRequest.mergeQueueEntry.id | type) == "string"' <<<"$output" >/dev/null 2>&1; then
+            record "$project" "queued — PR #$number ($url)"
+            return
+        fi
+        # A PR in a stack cannot be enqueued by GraphQL: `gh stack merge` queues it (and the layers below it).
+        if grep -q 'part of a stack' <<<"$output" && [ -d "$PROJECTS_DIR/$project" ]; then
+            stack_out="$(cd "$PROJECTS_DIR/$project" && gh stack merge "$number" --yes 2>&1)"
+            queue_state="$(gh api graphql -f query='query($o:String!,$r:String!){repository(owner:$o,name:$r){mergeQueue(branch:"main"){entries(first:20){nodes{pullRequest{number}}}}}}' -f o="${slug%%/*}" -f r="${slug##*/}" --jq ".data.repository.mergeQueue.entries.nodes[].pullRequest.number" 2>/dev/null)"
+            if grep -qx "$number" <<<"$queue_state" || grep -q -i 'merge strategy for main is set by the merge queue' <<<"$stack_out"; then
+                record "$project" "queued — PR #$number ($url) through the stack"
+                return
+            fi
+            output="$output; gh stack merge: ${stack_out:-no output}"
+        fi
+    elif output="$(gh api --method PUT "repos/$slug/pulls/$number/merge" -f sha="$head" -f merge_method=squash 2>&1)" &&
+         jq -e '.merged == true' <<<"$output" >/dev/null 2>&1; then
+        record "$project" "merged — PR #$number ($url)"
+        return
+    fi
+    record "$project" "merge failed — could not $action PR #$number ($url): ${output:-no confirmation from GitHub}"
+}
+
+# --- Function: Attempts ledger (horizontal mode) -----------------------------
+#
+# Every dispatch is counted per item: project, kind (pr|issue), number and head
+# (the PR head SHA; "-" for an issue). The next worker in a repository goes to
+# the candidate attempted least recently, so one failing item waits its turn
+# behind the others instead of being retried every sweep. An item that reaches
+# STUCK_AFTER attempts on the same head is labelled `stuck` and left for the
+# pipeline-failure lane. A new push gives a PR a new head, and so a fresh count.
+
+
+attempt_info() {  # project, kind, number, head -> "count last_epoch"
+    awk -F'\t' -v p="$1" -v k="$2" -v n="$3" -v h="$4" '
+        $1 == p && $2 == k && $3 == n && $4 == h { c = $5; t = $6 }
+        END { printf "%d %d\n", c + 0, t + 0 }' "$ATTEMPTS" 2>/dev/null || echo "0 0"
+}
+
+note_attempt() {  # project, kind, number, head
+    local count last
+    read -r count last < <(attempt_info "$@")
+    {
+        awk -F'\t' -v p="$1" -v k="$2" -v n="$3" -v h="$4" \
+            '!($1 == p && $2 == k && $3 == n && $4 == h)' "$ATTEMPTS" 2>/dev/null
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$((count + 1))" "$(date +%s)"
+    } > "$ATTEMPTS.tmp" && mv "$ATTEMPTS.tmp" "$ATTEMPTS"
+}
+
+
+mark_stuck() {  # project, slug, kind, number, count
+    local project="$1" slug="$2" kind="$3" number="$4" count="$5" body
+    [ "$DRY_RUN" = 1 ] && { echo "would label stuck"; return; }
+    gh label create stuck -R "$slug" --color D93F0B \
+        --description "Tried $STUCK_AFTER times without progress; parked for the pipeline-failure lane" >/dev/null 2>&1 || true
+    body="The pipeline monitor sent a worker to this $count times without progress (no new push). Labelled \`stuck\`: the pipeline monitor now skips it and the pipeline-failure lane takes it. Remove the label once it is fixed."
+    if [ "$kind" = pr ]; then
+        gh pr edit "$number" -R "$slug" --add-label stuck >/dev/null 2>&1 &&
+            gh pr comment "$number" -R "$slug" --body "$body" >/dev/null 2>&1
+    else
+        gh issue edit "$number" -R "$slug" --add-label stuck >/dev/null 2>&1 &&
+            gh issue comment "$number" -R "$slug" --body "$body" >/dev/null 2>&1
+    fi && echo "labelled stuck" || echo "could not label stuck"
+}
+
+# --- Function: An existing PR ----------------------------------------------
+
+# Queue or merge the oldest green PR. Returns 0 when it acted.
+merge_step() {  # project, slug, prs json
+    local project="$1" slug="$2" data="$3" pr
+    pr="$(jq -c '
+        .defaultBase as $base |
+        if any(.prs[]; .release) then empty
+        else first(.prs[] | select(
+            (.onHold | not) and .isInMergeQueue == false and (.autoMerge | not) and
+            (.isMergeQueueEnabled | type) == "boolean" and
+            ($base != null and .baseRefName == $base) and
+            .mergeable == "MERGEABLE" and .mergeStateStatus == "CLEAN" and
+            (.reviewDecision | IN(null, "APPROVED")) and
+            .rollup == "SUCCESS" and (.checks | length) > 0 and
+            (any(.checks[]; .bad or .pending) | not) and
+            .head != "" and .head == .checkedHead and (.id | type) == "string"
+        )) // empty end' <<<"$data")"
+    [ -n "$pr" ] || return 1
+    merge_ready_pr "$project" "$slug" "$pr"
+    return 0
+}
+
+# Repair candidates, one JSON object per line: conflicts first, then failing checks.
+pr_candidates() {  # prs json
+    jq -c '
+        [.prs[] | select((.onHold or .isInMergeQueue) | not) | select(.mergeable == "CONFLICTING")
+            | {kind: "pr", number, head, reason: "conflicts", item: .}] +
+        [.prs[] | select((.onHold or .isInMergeQueue) | not) | select(.mergeable != "CONFLICTING")
+            | select(any(.checks[]; .bad) or .rollup == "FAILURE" or .rollup == "ERROR")
+            | {kind: "pr", number, head, reason: "failing", item: .}]
+        | .[]' <<<"$1"
+}
+
+pr_summary() {  # prs json -> why no PR needs a worker
+    local data="$1" n running unknown held scheduled release out
+    n="$(jq '.total' <<<"$data")"
+    running="$(jq '[.prs[] | select(any(.checks[]; .pending))] | length' <<<"$data")"
+    unknown="$(jq '[.prs[] | select(.mergeable == "UNKNOWN")] | length' <<<"$data")"
+    held="$(jq '[.prs[] | select(.onHold)] | length' <<<"$data")"
+    scheduled="$(jq '[.prs[] | select(.isInMergeQueue or .autoMerge)] | length' <<<"$data")"
+    release="$(jq 'any(.prs[]; .release)' <<<"$data")"
+    out="$n open PR(s)"
+    [ "$scheduled" -gt 0 ] && out="$out, $scheduled queued or on auto-merge"
+    [ "$release" = false ] || out="$out, waiting on Captain Salvage release line"
+    [ "$held" -gt 0 ] && out="$out, $held on hold"
+    [ "$running" -gt 0 ] && out="$out, $running with checks running"
+    [ "$unknown" -gt 0 ] && out="$out, $unknown mergeability unknown"
+    echo "$out"
+}
+
+pr_prompt() {  # project, slug, candidate json
+    local project="$1" slug="$2" pr reason number url head base checks prompt
+    pr="$(jq -c .item <<<"$3")"; reason="$(jq -r .reason <<<"$3")"
+    number="$(jq -r .number <<<"$pr")"; url="$(jq -r .url <<<"$pr")"
+    head="$(jq -r .headRefName <<<"$pr")"; base="$(jq -r .baseRefName <<<"$pr")"
+    prompt="$(common_rules "$project" "$slug")
+
+Task: repair pull request #$number ($url), branch $head into $base. GitHub reported head $(jq -r .head <<<"$pr") at dispatch.
+- Before editing, refresh PR state and its head repository, head ref, head SHA, and actual base ref with gh pr view. Fetch both tips in the isolated worktree. For fork PRs fetch the head from the fork or GitHub's pull/$number/head ref; do not use a same-named branch on the base repository.
+- Start the isolated worktree at the fetched PR head. If an existing local work branch is behind the remote PR head, fast-forward it. If it has diverged, leave it untouched and create a fresh worktree at the remote head.
+- Sync with the PR's actual base per repository rules (merge or rebase); do not substitute main for a stacked base. Resolve routine conflicts, review both sides, and continue. Being behind the base is not a blocker. For any already-prepared fix, verify it belongs to this PR, then apply it on the synced branch; don't require its old parent to remain the tip.
+- Before pushing, check the PR is still open with the same head ref, base ref and remote head SHA as the version you worked from. If the head advanced, integrate the new remote work and revalidate; never overwrite it. Push only to the actual PR head repository and branch. If a rebase requires a force push and repo rules permit it, use --force-with-lease with the explicit verified remote SHA.
+- If the PR's base branch belongs to a pull request that has already merged (squash-merged into the default branch), move this PR onto the default branch yourself: git rebase --onto origin/<default> origin/<old base> <branch>, gh pr edit --base <default>, push with --force-with-lease. A push guard that wants the default branch is satisfied by this; it is never an owner decision.
+- Earlier workers may have tried this PR already: read its comments first and do not repeat a diagnosis that is already there. Make a change that moves it forward (a fix, a narrower reproduction, or diagnostics that capture what the last failure lacked), or say plainly that you could not."
+
+    if [ "$reason" = conflicts ]; then
+        prompt="$prompt
+
+This PR has merge conflicts. Resolve them while syncing with the base.
+- Read every resolved conflict in code by hand: keeping both sides can join two functions or two tests together.
+- Push to $head; CI runs the formatting, lint and tests.
+- If $base is itself another pull request's branch in a stack, resolve only this pull request; say in your final line if the base needs work."
+    else
+        checks="$(jq -r '.checks[] | select(.bad) | "  - \(.name): \(.url // "no link")"' <<<"$pr")"
+        prompt="$prompt
+
+This PR has failing checks:
+$checks
+- Read the failed logs (gh run view <run> --log-failed, or the link above).
+- If the failure is confirmed infrastructure-only and the run is still on its first attempt, re-run the failed jobs once (gh run rerun <run> --failed) and finish. Exception: a run created before 2026-11-28T15:00Z, or a job queued over an hour that never started, gets a whole-run re-run (gh run rerun <run>, no --failed), so its runner gate picks a pool again. Cancellation or timeout alone is not proof of infrastructure failure.
+- A real defect: fix it on $head and push; CI proves it.
+- If you cannot fix it, comment on the pull request with what fails and why."
+    fi
+    printf '%s' "$prompt"
+}
+
+# --- Function: There are no PRs running ------------------------------------
+
+ISSUE_QUERY='query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: OPEN, first: 100, after: $endCursor, orderBy: {field: CREATED_AT, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title url body createdAt
+        labels(first: 30) { nodes { name } }
+        issueDependenciesSummary { blockedBy }
+      }
+    }
+  }
+}'
+
+read_pages() {
+    local query="$1" field="$2" slug="$3" raw
+    raw="$(github_read api graphql --paginate -f query="$query" -F owner="${slug%%/*}" -F name="${slug#*/}")" || return 1
+    jq -ces --arg field "$field" '
+        [.[].errors[]?.message] as $errors |
+        if ($errors | length) > 0 then error($errors | join("; "))
+        elif length == 0 or any(.[]; (.data.repository[$field].nodes | type) != "array") then
+            error("invalid or incomplete GitHub response for " + $field)
+        else map(.data.repository | .[$field] + {defaultBase: .defaultBranchRef.name}) end' <<<"$raw"
+}
+
+# Why the issue cannot be taken, or nothing when it can.
+issue_not_actionable() {  # slug, issue json
+    local slug="$1" issue="$2" label ref state
+    while IFS= read -r label; do
+        [ -n "$label" ] || continue
+        case "$label" in claim/*|worker/*) echo "label $label"; return ;; esac
+        for skip in $SKIP_LABELS; do
+            [ "$label" = "$skip" ] && { echo "label $label"; return; }
+        done
+    done < <(jq -r '.labels[]' <<<"$issue")
+    if [ "$(jq '.blockedBy' <<<"$issue")" -gt 0 ]; then
+        echo "blocked by an open issue"
+        return
+    fi
+    while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
+        if ! state="$(github_read issue view "$ref" -R "$slug" --json state -q .state 2>&1)"; then
+            echo "could not check blocker #$ref: $state"
+            return 1
+        fi
+        case "$state" in
+            OPEN) echo "blocked by #$ref"; return 0 ;;
+            CLOSED) ;;
+            *) echo "unknown state for blocker #$ref: $state"; return 1 ;;
+        esac
+    done < <(jq -r '.body // ""' <<<"$issue" \
+        | grep -oiE '(blocked by|depends on|waiting on|waits for) #[0-9]+' | grep -oE '[0-9]+$' | sort -u)
+}
+
+# Actionable issue candidates, one JSON object per line. Issues an open PR
+# already names (Closes/Fixes/Resolves/Refs/Part of/chain for #N) are left to that PR.
+# Prints "SKIP:<reason list>" on the last line when none is actionable,
+# "FAIL:<message>" when the issue list could not be read.
+issue_candidates() {  # project, slug, mentioned issue numbers (space separated)
+    local project="$1" slug="$2" mentioned=" $3 " raw issues candidate reason number
+    local passed=()
+    if ! raw="$(read_pages "$ISSUE_QUERY" issues "$slug" 2>&1)"; then
+        echo "FAIL:could not list issues: $raw"; return
+    fi
+    if ! issues="$(jq -c '.[].nodes[] | {number, title, url, body,
+        labels: [.labels.nodes[].name], blockedBy: (.issueDependenciesSummary.blockedBy // 0)}' <<<"$raw" 2>&1)"; then
+        echo "FAIL:unreadable issue response: $issues"; return
+    fi
+    [ -n "$issues" ] || { echo "SKIP:no open issues"; return; }
+    local found=0
+    while IFS= read -r candidate; do
+        number="$(jq -r .number <<<"$candidate")"
+        if [[ "$mentioned" == *" $number "* ]]; then
+            passed+=("#$number (open PR)"); continue
+        fi
+        if ! reason="$(issue_not_actionable "$slug" "$candidate")"; then
+            echo "FAIL:issue #$number: $reason"; return
+        fi
+        if [ -z "$reason" ]; then
+            jq -c '{kind: "issue", number, head: "-", reason: "issue", item: .}' <<<"$candidate"
+            found=1
+        else
+            passed+=("#$number ($reason)")
+        fi
+    done <<<"$issues"
+    [ "$found" = 1 ] || echo "SKIP:no actionable unblocked issue: ${passed[*]}"
+}
+
+issue_prompt() {  # project, slug, candidate json
+    local project="$1" slug="$2" issue number url prompt
+    issue="$(jq -c .item <<<"$3")"
+    number="$(jq -r .number <<<"$issue")"; url="$(jq -r .url <<<"$issue")"
+    prompt="$(common_rules "$project" "$slug")
+
+Task: implement issue #$number, \"$(jq -r .title <<<"$issue")\" ($url).
+- Read the issue and its comments in full: earlier workers may have tried it; do not repeat a finding already posted. Fetch the default branch first. Check for an existing branch explicitly linked to this issue; if present, use its current remote head, bring it up to date with the default branch, and resolve routine conflicts. Otherwise branch from the fetched default branch.
+- Implement it and add or update tests. CI is the only place tests run.
+- Red-first without waiting: when the repository wants the failing test proved in CI before the fix, push the failing-test commit on its own, then push the fix commit straight after. Do not wait for the first run to finish: it completes on its own and is the red evidence. Never skip or weaken the test.
+- If the issue turns out to need a decision only the owner can make, add the label needs-owner to the issue (create the label if the repository lacks it), comment once saying exactly what is needed, and stop. Never comment again on an issue that already carries needs-owner. If it is blocked on another issue, say \"blocked by #N\" in that comment and stop. If its only open criterion waits on an outside event (a future outage, a release elsewhere), say so in one comment and add the label blocked."
+
+    if [ "$slug" = "antimatter-studios/captainsalvage" ]; then
+        prompt="$prompt
+- Just before opening the pull request, count the open pull requests: gh pr list -R $slug --state open --json number -q length.
+  Only when that count is 0, open a non-draft pull request titled as the repository's AGENTS.md requires. When it is not 0 or the lookup fails after retrying once, preserve your work by pushing the branch, open nothing, and say why in your final line."
+    else
+        prompt="$prompt
+- Open a non-draft pull request on top of the repository's one stack: inside your worktree, with your branch checked out, run $PROJECTS_DIR/rust-fs-core/scripts/stack-base.sh to name the base, rebase onto it, push, open the PR with --base <that branch>, and link it with gh stack link. Never base it on main beside an existing stack."
+    fi
+    prompt="$prompt
+- Tick the issue's acceptance boxes that merged work already proves (name the PR or test beside each).
+- Say Closes #$number only when the pull request meets every acceptance criterion of the issue; when it covers only part of them, say Refs #$number and list which criteria it covers and which remain."
+    printf '%s' "$prompt"
+}
+
+# Pick the candidate attempted least recently and start its worker. Items that
+# reached STUCK_AFTER attempts on the same head are labelled stuck and passed over.
+dispatch_next() {  # project, slug, candidates (JSON lines), note when nothing is left
+    local project="$1" slug="$2" candidates="$3" note="$4"
+    local best="" best_last="" cand kind number head count last outcome effort label prompt parked=()
+    while IFS= read -r cand; do
+        [ -n "$cand" ] || continue
+        kind="$(jq -r .kind <<<"$cand")"; number="$(jq -r .number <<<"$cand")"; head="$(jq -r .head <<<"$cand")"
+        read -r count last < <(attempt_info "$project" "$kind" "$number" "$head")
+        if [ "$count" -ge "$STUCK_AFTER" ]; then
+            outcome="$(mark_stuck "$project" "$slug" "$kind" "$number" "$count")"
+            parked+=("$kind #$number ($count tries, $outcome)")
+            continue
+        fi
+        if [ -z "$best" ] || [ "$last" -lt "$best_last" ]; then
+            best="$cand"; best_last="$last"
+        fi
+    done <<<"$candidates"
+
+    local parked_note=""
+    [ "${#parked[@]}" -gt 0 ] && parked_note="; parked: ${parked[*]}"
+    if [ -z "$best" ]; then
+        record "$project" "skipped — $note$parked_note"
+        return
+    fi
+
+    kind="$(jq -r .kind <<<"$best")"; number="$(jq -r .number <<<"$best")"; head="$(jq -r .head <<<"$best")"
+    read -r count last < <(attempt_info "$project" "$kind" "$number" "$head")
+    if [ "$kind" = pr ]; then
+        effort="$(effort_for_pr "$(jq -c .item <<<"$best")" "$(jq -r .reason <<<"$best")")"
+        label="PR #$number ($(jq -r .reason <<<"$best"))"
+        prompt="$(pr_prompt "$project" "$slug" "$best")"
+    else
+        effort="$(effort_for_issue "$(jq -c .item <<<"$best")")"
+        label="issue #$number"
+        prompt="$(issue_prompt "$project" "$slug" "$best")"
+    fi
+    outcome="$(dispatch "$project" "$slug" "$effort" "$label, try $((count + 1)) of $STUCK_AFTER" "$prompt")"
+    case "$outcome" in 'worker started'*|'planned'*) note_attempt "$project" "$kind" "$number" "$head" ;; esac
+    record "$project" "$outcome$parked_note"
+}
+
+# --- Main loop -------------------------------------------------------------
+
+[ "$DRY_RUN" = 1 ] && echo "pipeline-monitor: dry run, no workers or merges will start"
+echo "pipeline-monitor: ${#REPOSITORIES[@]} repositories"
+echo
+
+for entry in "${REPOSITORIES[@]}"; do
+    project="${entry%%:*}"
+    slug="${entry#*:}"
+
+    if [ "$MODE" != merge ] && read_worker "$project" && worker_running; then
+        elapsed="$(worker_elapsed)"
+        record "$project" "skipped — worker still running (${elapsed:-elapsed unknown}, pid $WORKER_PID, log $WORKER_LOG)"
+        continue
+    fi
+    if [ "$MODE" != merge ] && [ "$DRY_RUN" != 1 ]; then report_worker "$project" collect; fi
+
+    if ! raw="$(read_pages "$PR_QUERY" pullRequests "$slug" 2>&1)"; then
+        record "$project" "dispatch failed — could not list pull requests: $raw"
+        continue
+    fi
+    if ! data="$(jq -ce --arg slug "$slug" "$PR_JQ | select((.total | type) == \"number\" and .total == (.prs | length))" <<<"$raw" 2>&1)"; then
+        record "$project" "dispatch failed — incomplete or unreadable pull request response${data:+: $data}"
+        continue
+    fi
+
+    # A PR stacked on a held PR is held too: it carries the held layer's commits and fails with them.
+    data="$(jq -c 'def spread: ([.prs[] | select(.onHold) | .headRefName]) as $held
+        | .prs |= map(if (.onHold | not) and (.baseRefName | IN($held[])) then .onHold = true else . end);
+        def settle: spread as $next | if $next == . then . else ($next | settle) end;
+        settle' <<<"$data")"
+    total="$(jq '.total' <<<"$data")"
+    if [ "$MODE" = merge ] || [ "$MODE" = all ]; then
+        if [ "$total" -ge 1 ] && merge_step "$project" "$slug" "$data"; then continue; fi
+        if [ "$MODE" = merge ]; then
+            record "$project" "skipped — nothing to merge${total:+ ($(pr_summary "$data"))}"
+            continue
+        fi
+    fi
+
+    # Horizontal: PR repairs and open issues compete; least recently tried goes first.
+    candidates=""
+    note=""
+    if [ "$MODE" != issues ]; then
+        candidates="$(pr_candidates "$data")"
+        [ "$total" -ge 1 ] && note="$(pr_summary "$data")"
+    fi
+    if [ "$MODE" != prs ] && { [ "$total" -eq 0 ] || [ "$slug" != "antimatter-studios/captainsalvage" ]; }; then
+        mentioned="$(jq -r '[.prs[].mentions[]] | unique | join(" ")' <<<"$data")"
+        issue_lines="$(issue_candidates "$project" "$slug" "$mentioned")"
+        case "$(tail -1 <<<"$issue_lines")" in
+            FAIL:*)
+                record "$project" "dispatch failed — $(tail -1 <<<"$issue_lines" | cut -c6-)"
+                continue ;;
+            SKIP:*)
+                note="${note:+$note; }$(tail -1 <<<"$issue_lines" | cut -c6-)"
+                issue_lines="$(sed '$d' <<<"$issue_lines")" ;;
+        esac
+        candidates="$(printf '%s\n%s' "$candidates" "$issue_lines")"
+    fi
+    dispatch_next "$project" "$slug" "$candidates" "${note:-nothing to do}"
+done
+
+# --- Report ----------------------------------------------------------------
+
+started=0; skipped=0; queued=0; merged=0
+for text in "${OUTCOME_TEXTS[@]}"; do
+    case "$text" in
+        'worker started'*) started=$((started + 1)) ;;
+        'skipped'*) skipped=$((skipped + 1)) ;;
+        'queued'*) queued=$((queued + 1)) ;;
+        'merged'*) merged=$((merged + 1)) ;;
+    esac
+done
+echo
+echo "pipeline-monitor: ${#OUTCOME_NAMES[@]} of ${#REPOSITORIES[@]} repositories have an outcome:" \
+     "$started worker(s) started, $FAILED dispatch(es) failed, $skipped skipped, $queued queued, $merged merged, $MERGE_FAILED merge(s) failed"
+
+[ "$((FAILED + MERGE_FAILED))" -eq 0 ]
