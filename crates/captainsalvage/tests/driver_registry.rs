@@ -273,3 +273,29 @@ fn the_capabilities_tool_reports_the_derived_table_of_a_driver_volume() {
         .unwrap()
         .contains("deleted-candidates"));
 }
+
+#[test]
+fn every_limited_or_missing_capability_row_of_every_driver_gives_its_reason() {
+    // A row the app cannot offer in full must say why, so the window and the MCP never show a bare "limited".
+    for driver in drivers::registry() {
+        let rows = drivers::capability_table(driver.kind);
+        let mut seen = std::collections::HashSet::new();
+        for row in &rows {
+            assert!(
+                seen.insert(row.feature),
+                "{} lists {} twice",
+                driver.format,
+                row.feature
+            );
+            if row.support != Support::Supported {
+                assert!(
+                    !row.note.trim().is_empty(),
+                    "{} gives {} as {:?} with no reason",
+                    driver.format,
+                    row.feature,
+                    row.support
+                );
+            }
+        }
+    }
+}
