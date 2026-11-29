@@ -99,6 +99,24 @@ fn an_image_opens_from_its_saved_superblock_and_says_what_it_is() {
 }
 
 #[test]
+fn a_truncated_image_opens_through_the_registry_and_reports_the_missing_tail() {
+    let mut image = image(12);
+    let claimed_length = image.len();
+    image.truncate(claimed_length - 1);
+
+    let volume = open(image);
+    assert_eq!(volume.kind, FilesystemKind::Erofs);
+    assert!(
+        volume
+            .damage
+            .iter()
+            .any(|finding| finding.contains("source ends before the volume")),
+        "the EROFS volume did not report its missing tail: {:?}",
+        volume.damage
+    );
+}
+
+#[test]
 fn the_support_table_comes_from_what_the_driver_lacks() {
     let table = FilesystemKind::Erofs.capabilities();
     let row = |feature: &str| table.iter().find(|row| row.feature == feature).unwrap();
