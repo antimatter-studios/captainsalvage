@@ -347,6 +347,130 @@ fn the_app_opens_scans_browses_previews_and_copies_every_image_as_the_kernel_lis
 }
 
 #[test]
+fn a_bad_primary_superblock_checksum_keeps_raw_access_and_file_recovery() {
+    use captainsalvage::disk::RawDisk;
+    use captainsalvage::filesystem::FilesystemKind;
+    use captainsalvage::scan::{run_scan, ScanOptions};
+    use captainsalvage::session::Session;
+    use captainsalvage::source::MemorySource;
+    use captainsalvage::workspace::Workspace;
+    use fs_core_layers::layers::salvage::DamageKind;
+    use std::sync::atomic::AtomicBool;
+
+    const SUPERBLOCK_OFFSET: usize = 1024;
+    const SUPERBLOCK_SIZE: usize = 1024;
+    const CHECKSUM_OFFSET: usize = SUPERBLOCK_OFFSET + SUPERBLOCK_SIZE - 4;
+    let output = oracle_output();
+    let mut image = std::fs::read(output.join("ext4-1k.img")).unwrap();
+    let intact = read_tree(&output.join("ext4-1k.kernel.tsv"));
+    let (length, digest) = &intact.files["two-blocks-and-a-tail.bin"];
+    image[CHECKSUM_OFFSET] ^= 1;
+    let primary = image[SUPERBLOCK_OFFSET..SUPERBLOCK_OFFSET + SUPERBLOCK_SIZE].to_vec();
+    let image_size = image.len() as u64;
+    let source = Arc::new(MemorySource::new(image));
+    let path = Path::new("/test/ext4-bad-primary-checksum");
+    let workspace = std::env::temp_dir().join(format!(
+        "captainsalvage-ext4-bad-primary-checksum-{}",
+        std::process::id()
+    ));
+    let disk = RawDisk::with_source(path, source.clone(), image_size).unwrap();
+    let session = Session::with_source(path, source, Workspace::at(&workspace).unwrap()).unwrap();
+    assert_eq!(session.volume.kind, FilesystemKind::Ext4);
+    let driver = session.volume.driver().expect("ext4 salvage access");
+    let support = driver.support().unwrap();
+    assert!(!support.files, "the damaged primary must refuse FileAPI");
+    assert!(
+        support
+            .unsupported
+            .iter()
+            .any(|reason| reason.contains("geometry came from a backup")),
+        "{support:?}"
+    );
+    assert!(driver.health().unwrap().findings.iter().any(|finding| {
+        finding.kind == DamageKind::Checksum && finding.location.offset == SUPERBLOCK_OFFSET as u64
+    }));
+
+    run_scan(
+        &session.volume,
+        &session.workspace,
+        ScanOptions { chunk_clusters: 64 },
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let root = session.volume.geometry.root_cluster;
+    let page = session
+        .with_database(|database| database.children(root, 0, 500, true, 0.0))
+        .unwrap();
+    let recovered = page
+        .rows
+        .iter()
+        .find(|row| row.name == "two-blocks-and-a-tail.bin")
+        .expect("the intact directory entry identifies the recovered file");
+    assert_eq!(recovered.length, *length);
+    let data = session
+        .read_entry_range(recovered.id.unwrap(), 0, *length)
+        .unwrap();
+    assert!(data.unreadable.is_empty(), "{:?}", data.unreadable);
+    assert_eq!(&sha(&data.data), digest);
+    assert_eq!(
+        disk.read(SUPERBLOCK_OFFSET as u64, SUPERBLOCK_SIZE as u64)
+            .unwrap(),
+        primary
+    );
+}
+
+#[test]
+fn a_bad_group_descriptor_checksum_reports_its_location_and_keeps_raw_access() {
+    use captainsalvage::disk::RawDisk;
+    use captainsalvage::filesystem::FilesystemKind;
+    use captainsalvage::session::Session;
+    use captainsalvage::source::MemorySource;
+    use captainsalvage::workspace::Workspace;
+    use fs_core_layers::layers::salvage::DamageKind;
+
+    const DESCRIPTOR_OFFSET: usize = 2048;
+    const DESCRIPTOR_SIZE_OFFSET: usize = 1024 + 0xfe;
+    const CHECKSUM_OFFSET: usize = DESCRIPTOR_OFFSET + 0x1e;
+    let output = oracle_output();
+    let mut image = std::fs::read(output.join("ext4-1k.img")).unwrap();
+    let descriptor_size = u16::from_le_bytes(
+        image[DESCRIPTOR_SIZE_OFFSET..DESCRIPTOR_SIZE_OFFSET + 2]
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    assert!(descriptor_size >= 32);
+    image[CHECKSUM_OFFSET] ^= 1;
+    let descriptor = image[DESCRIPTOR_OFFSET..DESCRIPTOR_OFFSET + descriptor_size].to_vec();
+    let image_size = image.len() as u64;
+    let source = Arc::new(MemorySource::new(image));
+    let path = Path::new("/test/ext4-bad-group-descriptor-checksum");
+    let workspace = std::env::temp_dir().join(format!(
+        "captainsalvage-ext4-bad-group-descriptor-checksum-{}",
+        std::process::id()
+    ));
+    let disk = RawDisk::with_source(path, source.clone(), image_size).unwrap();
+    let session = Session::with_source(path, source, Workspace::at(&workspace).unwrap()).unwrap();
+    assert_eq!(session.volume.kind, FilesystemKind::Ext4);
+    let driver = session.volume.driver().expect("ext4 salvage access");
+    let health = driver.health().unwrap();
+    assert!(
+        health.findings.iter().any(|finding| {
+            finding.kind == DamageKind::Checksum
+                && finding.structure == "group descriptor 0"
+                && finding.location.offset == DESCRIPTOR_OFFSET as u64
+                && finding.location.length == descriptor_size as u64
+        }),
+        "{health:?}"
+    );
+    assert_eq!(
+        disk.read(DESCRIPTOR_OFFSET as u64, descriptor_size as u64)
+            .unwrap(),
+        descriptor
+    );
+}
+
+#[test]
 fn the_script_made_every_image() {
     let names: Vec<String> = cases().into_iter().map(|(name, _, _)| name).collect();
     assert_eq!(
