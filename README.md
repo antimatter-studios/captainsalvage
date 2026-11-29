@@ -676,12 +676,20 @@ Run `chore macos:toolchain` to install just the cross toolchain.
 
 Find `Captain Salvage.app` under `target/macos-cross/arm64/` or
 `target/macos-cross/universal/`. The cross builds target macOS 12.0 or later.
-Copy the entire bundle to a Mac and run:
+Copy the entire bundle, or its `.tar.gz`, to a Mac and install it with one command:
 
 ```sh
-codesign --verify --deep --strict --verbose=2 "Captain Salvage.app"
-open "Captain Salvage.app"
+chore macos:install:user -- --open      # to ~/Applications, then launch it
+chore macos:install:system              # to /Applications for every user (asks for sudo)
 ```
+
+Install unpacks an archive, clears the quarantine flag that stops an ad-hoc signed app copied
+from a share or a download, verifies the signature, and replaces any earlier copy. With no
+argument it takes the newest build under `target/macos-cross` (arm64 on Apple Silicon, universal
+on Intel); pass an `.app` or `.tar.gz` path to install a different one.
+`chore macos:verify` checks a build's signature, and `chore macos:sign` signs it again: ad-hoc by
+default, or with the identity in `MACOS_SIGN_IDENTITY` on a Mac. All four run
+`scripts/macos-app.sh`.
 
 Check that the start screen appears. To exercise both slices, open the universal
 bundle on an Apple Silicon Mac and on an Intel Mac. The cross build is ad-hoc signed
