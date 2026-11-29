@@ -136,6 +136,25 @@ fn a_volume_is_read_through_its_saved_superblock_when_the_disks_own_is_written_o
 }
 
 #[test]
+fn ext_volume_whose_superblock_claims_more_blocks_than_the_source_opens_and_reports_damage() {
+    let mut image = image(FsFlavor::Ext4, 4096);
+    // The primary superblock's low block count is at byte 0x04. Keep its magic intact so the
+    // registry can identify the format, while making its size exceed this 8 MiB image.
+    image[1024 + 0x04..1024 + 0x08].copy_from_slice(&8192u32.to_le_bytes());
+
+    let volume = open(image);
+    assert_eq!(volume.kind, FilesystemKind::Ext4);
+    assert!(
+        volume.driver().is_some(),
+        "the generic driver did not open it"
+    );
+    assert!(
+        !volume.damage.is_empty(),
+        "the volume opened without reporting its inconsistent size"
+    );
+}
+
+#[test]
 fn the_support_table_comes_from_what_the_driver_lacks() {
     let table = FilesystemKind::Ext4.capabilities();
     let row = |feature: &str| table.iter().find(|row| row.feature == feature).unwrap();
