@@ -638,8 +638,7 @@ checked it. Some files will not come back.
 
 ## Development setup
 
-These instructions build and install Captain Salvage from source. You need macOS, Rust
-and Node.js.
+To build and install Captain Salvage natively, you need macOS, Rust and Node.js.
 
 ```sh
 npm install
@@ -653,6 +652,56 @@ open "$HOME/Applications/Captain Salvage.app"
 administrator account. Either replaces the copy already there, and stops if that copy is
 running. To try a build without installing it, open
 `target/release/bundle/macos/Captain Salvage.app`.
+
+### Cross-building the macOS app on Linux
+
+On glibc-based x86-64 or ARM64 Linux, install Rust via rustup, Node.js 24 with npm,
+Python 3, a native C toolchain, curl, and standard Linux utilities including tar,
+xz and flock.
+Configure your Git credential helper for an account with read access to the
+[macOS SDK archive](https://git.antimatter-studios.com/antimatter-studios/macosx-sdks-archive).
+For a universal app, also install the LLVM package that provides `llvm-lipo`
+(for example, `llvm-19` on Debian 13).
+
+```sh
+scripts/build-macos-cross.sh arm64
+scripts/build-macos-cross.sh universal
+```
+
+On first use, the command installs the pinned, checksum-verified SDK, Zig,
+cargo-zigbuild and rcodesign in your Linux user cache and adds both Rust targets.
+It installs the locked npm dependencies and builds the embedded frontend.
+With Chore installed, the same commands are `chore macos:build` and `chore macos:universal`.
+Run `chore macos:toolchain` to install just the cross toolchain.
+
+Find `Captain Salvage.app` under `target/macos-cross/arm64/` or
+`target/macos-cross/universal/`. The cross builds target macOS 12.0 or later.
+Copy the entire bundle, or its `.tar.gz`, to a Mac and install it with one command:
+
+```sh
+chore macos:install:user -- --open      # to ~/Applications, then launch it
+chore macos:install:system              # to /Applications for every user (asks for sudo)
+```
+
+Install unpacks an archive, clears the quarantine flag that stops an ad-hoc signed app copied
+from a share or a download, verifies the signature, and replaces any earlier copy. With no
+argument it takes the newest build under `target/macos-cross` (arm64 on Apple Silicon, universal
+on Intel); pass an `.app` or `.tar.gz` path to install a different one.
+`chore macos:verify` checks a build's signature, and `chore macos:sign` signs it again: ad-hoc by
+default, or with the identity in `MACOS_SIGN_IDENTITY` on a Mac. All four run
+`scripts/macos-app.sh`.
+
+Check that the start screen appears. To exercise both slices, open the universal
+bundle on an Apple Silicon Mac and on an Intel Mac. The cross build is ad-hoc signed
+for local testing. Use the native build and release pipeline for Developer ID
+signing, notarization and the optional Finder extension.
+
+On Linux, run commits through the cross environment so the existing hook uses
+Zig and the same SDK for clippy:
+
+```sh
+scripts/build-macos-cross.sh exec git commit -m "your commit message"
+```
 
 ### Building Finder support
 

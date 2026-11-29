@@ -1,7 +1,7 @@
 version: "3"
 chore_min_version: 0.10.0
 
-# The tasks that need the Linux test VM. Everything else is plain `cargo`, and `scripts/`.
+# Development tasks for the cross-build and the filesystem test VMs.
 #
 # `chore test:oracle` checks NTFS against two implementations nobody here wrote: ntfs-3g's own
 # tools and the Linux kernel's ntfs3 driver, in the fs-linux-test-harness guest. It checks FAT12,
@@ -37,6 +37,41 @@ lifecycle:
     - '[ ! -x ../fs-linux-test-harness/scripts/vm.sh ] || ../fs-linux-test-harness/scripts/vm.sh reap'
 
 tasks:
+  macos:toolchain:
+    desc: Install the pinned Zig, macOS SDK, Rust targets and signing tools on Linux
+    cmds:
+      - scripts/install-macos-cross.sh
+
+  macos:build:
+    desc: Build and ad-hoc sign an Apple Silicon app on Linux
+    cmds:
+      - scripts/build-macos-cross.sh arm64
+
+  macos:universal:
+    desc: Build and ad-hoc sign a universal Apple Silicon and Intel app on Linux
+    cmds:
+      - scripts/build-macos-cross.sh universal
+
+  macos:sign:
+    desc: Sign a built app (ad-hoc, or MACOS_SIGN_IDENTITY on a Mac); default is the newest build
+    cmds:
+      - scripts/macos-app.sh sign {{.CLI_ARGS}}
+
+  macos:verify:
+    desc: Check a built app's signature (an .app or its .tar.gz; default is the newest build)
+    cmds:
+      - scripts/macos-app.sh verify {{.CLI_ARGS}}
+
+  macos:install:user:
+    desc: On a Mac, install a built app to ~/Applications (unquarantined and verified); add --open to launch it
+    cmds:
+      - scripts/macos-app.sh install user {{.CLI_ARGS}}
+
+  macos:install:system:
+    desc: On a Mac, install a built app to /Applications for every user (asks for sudo); add --open to launch it
+    cmds:
+      - scripts/macos-app.sh install system {{.CLI_ARGS}}
+
   siblings:
     desc: Check out the sibling repositories the oracle tests run from, at their pinned tags
     # It refuses to move a sibling that has uncommitted work, and says nothing when they are
