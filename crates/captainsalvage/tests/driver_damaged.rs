@@ -20,6 +20,10 @@ fn word(image: &[u8], at: usize) -> u64 {
 
 /// Opens, scans and browses an image, as a person does, and returns what the volume says is wrong and the names it lists.
 fn opened(label: &str, image: Vec<u8>) -> (Vec<String>, Vec<String>) {
+    opened_as(label, image, FilesystemKind::Squashfs)
+}
+
+fn opened_as(label: &str, image: Vec<u8>, kind: FilesystemKind) -> (Vec<String>, Vec<String>) {
     let path = std::env::temp_dir().join(format!(
         "captainsalvage-driver-damaged-{}-{label}",
         std::process::id()
@@ -31,7 +35,7 @@ fn opened(label: &str, image: Vec<u8>) -> (Vec<String>, Vec<String>) {
         Workspace::at(&path).unwrap(),
     )
     .unwrap_or_else(|error| panic!("{label}: a damaged image did not open: {error:#}"));
-    assert_eq!(session.volume.kind, FilesystemKind::Squashfs, "{label}");
+    assert_eq!(session.volume.kind, kind, "{label}");
     run_scan(
         &session.volume,
         &session.workspace,
@@ -97,4 +101,42 @@ fn an_image_whose_directory_table_header_is_zeroed_opens_and_reports_without_fai
         "the volume says nothing is wrong: {names:?}"
     );
     assert!(names.len() <= 5, "{names:?}");
+}
+
+fn erofs_fixture() -> Vec<u8> {
+    let mut root = std::collections::BTreeMap::new();
+    let file = |data: &[u8]| fs_erofs::mkfs::Node::File {
+        mode: 0o100644,
+        data: data.to_vec(),
+        meta: fs_erofs::mkfs::NodeMeta::default(),
+        xattrs: Vec::new(),
+    };
+    root.insert("hello.txt".to_string(), file(b"hello"));
+    root.insert("big.bin".to_string(), file(&vec![7u8; 20_000]));
+    fs_erofs::mkfs::build_image(
+        fs_erofs::mkfs::Node::Dir {
+            mode: 0o040755,
+            entries: root,
+            meta: fs_erofs::mkfs::NodeMeta::default(),
+            xattrs: Vec::new(),
+        },
+        12,
+    )
+    .expect("the builder makes an image")
+}
+
+#[test]
+fn an_erofs_image_whose_inode_table_is_zeroed_opens_and_reports_without_failing() {
+    let mut image = erofs_fixture();
+    // The superblock sits at byte 1024; its meta_blkaddr (u32 at superblock offset 40) locates the inode table.
+    let meta_block = u32::from_le_bytes(image[1024 + 40..1024 + 44].try_into().unwrap()) as usize;
+    let inode_table = meta_block << 12;
+    image[inode_table..inode_table + 64].fill(0);
+    let session_names = opened_as("erofs-inode-table", image, FilesystemKind::Erofs);
+    let (damage, names) = session_names;
+    assert!(
+        !damage.is_empty(),
+        "the volume says nothing is wrong: {names:?}"
+    );
+    assert!(names.len() <= 2, "{names:?}");
 }
