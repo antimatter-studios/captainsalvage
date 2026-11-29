@@ -136,6 +136,25 @@ fn a_volume_is_read_through_its_saved_superblock_when_the_disks_own_is_written_o
 }
 
 #[test]
+fn a_truncated_ext4_volume_opens_and_reports_unreadable_metadata() {
+    let mut image = image(FsFlavor::Ext4, 4096);
+    image.truncate(image.len() / 2);
+
+    let volume = open(image);
+
+    assert_eq!(volume.kind, FilesystemKind::Ext4);
+    assert!(volume.driver().is_some());
+    assert!(
+        volume
+            .damage
+            .iter()
+            .any(|damage| damage.severity >= captainsalvage::filesystem::Severity::Error),
+        "the volume should report damage from its truncated contents: {:?}",
+        volume.damage
+    );
+}
+
+#[test]
 fn the_support_table_comes_from_what_the_driver_lacks() {
     let table = FilesystemKind::Ext4.capabilities();
     let row = |feature: &str| table.iter().find(|row| row.feature == feature).unwrap();
