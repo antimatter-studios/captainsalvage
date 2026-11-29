@@ -614,3 +614,65 @@ fn the_generic_adapter_reports_what_the_driver_says_of_the_volume() {
         );
     }
 }
+
+#[test]
+fn every_registered_layer_driver_has_capability_rows_derived_from_its_capabilities() {
+    use captainsalvage::filesystem::drivers::{capability_table, registry};
+    use captainsalvage::filesystem::generic::capability_rows;
+    use captainsalvage::filesystem::Support;
+    use fs_core_layers::layers::{VolumeHealth, VolumeSupport};
+
+    let features = [
+        "open",
+        "scan",
+        "map",
+        "browse",
+        "preview",
+        "resume",
+        "baseline",
+        "file_tests",
+        "rebuilds",
+        "export",
+        "mount_block",
+    ];
+    let health = VolumeHealth::from_findings(Vec::new());
+
+    for driver in registry() {
+        let table = capability_table(driver.kind);
+        assert_eq!(table.len(), features.len(), "{}", driver.format);
+        for feature in features {
+            let row = table
+                .iter()
+                .find(|row| row.feature == feature)
+                .unwrap_or_else(|| panic!("{} has no {feature} row", driver.format));
+            assert!(
+                matches!(
+                    row.support,
+                    Support::Supported | Support::Limited | Support::Missing
+                ),
+                "{} {feature}: {:?}",
+                driver.format,
+                row.support
+            );
+            assert!(!row.note.trim().is_empty(), "{} {feature}", driver.format);
+        }
+
+        let derived = capability_rows(
+            &VolumeSupport {
+                files: true,
+                salvage: (driver.capabilities)(),
+                unsupported: Vec::new(),
+            },
+            &health,
+        );
+        for feature in ["open", "scan", "browse", "rebuilds", "export"] {
+            let expected = derived.iter().find(|row| row.feature == feature).unwrap();
+            let actual = table.iter().find(|row| row.feature == feature).unwrap();
+            assert_eq!(
+                actual.support, expected.support,
+                "{} {feature} must reflect the driver's capabilities",
+                driver.format
+            );
+        }
+    }
+}
