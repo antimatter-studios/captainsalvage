@@ -25,10 +25,10 @@ use fs_ntfs::attr_io::attr_flags;
 use fs_ntfs::data_runs::DataRun;
 use fs_ntfs::mft_io::{parse_boot_sector, BootParams};
 use fs_ntfs::primitives::{
-    inspect_file_record, AttributeEvidence, AttributeValue, FileNameEvidence, MftMap, PrimitiveAPI,
-    RecordEvidence, ResolvedRecord, SalvageStream,
+    inspect_file_record, AttributeEvidence, AttributeValue, FileNameEvidence, MftMap,
+    NtfsPrimitiveAPI, RecordEvidence, ResolvedRecord, SalvageStream,
 };
-use fs_ntfs::volume::{RawVolume, Volume as NtfsVolume, VolumeAPI};
+use fs_ntfs::volume::{NtfsVolumeAPI, RawVolume, Volume as NtfsVolume};
 use serde::Serialize;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
@@ -95,22 +95,6 @@ where
         self.source
             .read_exact_at(offset, output)
             .map_err(fs_core::Error::Io)
-    }
-
-    fn size_bytes(&self) -> u64 {
-        self.length
-    }
-}
-
-/// The same reads for the FAT driver, which is built on the next rust-fs-core (see `filesystem::DriverDevice`).
-impl<S: Deref + Send + Sync> fs_core_layers::BlockRead for SourceDevice<S>
-where
-    S::Target: BlockSource,
-{
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        self.source
-            .read_exact_at(offset, output)
-            .map_err(fs_core_layers::Error::Io)
     }
 
     fn size_bytes(&self) -> u64 {

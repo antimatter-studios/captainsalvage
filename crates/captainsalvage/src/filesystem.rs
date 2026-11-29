@@ -383,10 +383,10 @@ pub struct FileEntry {
     driver_entry: DriverEntry,
 }
 
-/// A device both generations of rust-fs-core read: the exFAT and NTFS drivers use 0.4's `BlockRead`, the FAT driver 0.5's.
-pub trait DriverDevice: BlockRead + fs_core_layers::BlockRead {}
+/// A device readable by the filesystem drivers.
+pub trait DriverDevice: BlockRead {}
 
-impl<T: BlockRead + fs_core_layers::BlockRead> DriverDevice for T {}
+impl<T: BlockRead> DriverDevice for T {}
 
 enum DriverVolume<Device: DriverDevice> {
     Exfat(Box<fs_exfat::volume::Volume<std::sync::Arc<Device>>>),
@@ -526,7 +526,7 @@ pub struct SalvageEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriverFacts {
     pub record: drivers::DriverRecord,
-    pub walk: fs_core_layers::layers::ExtentWalk,
+    pub walk: fs_core::layers::ExtentWalk,
 }
 
 /// The clusters a FAT file claims, as the driver walked them: runs of `(first cluster, count)`, in file order.
@@ -892,20 +892,6 @@ mod tests {
     use super::*;
 
     struct TestDisk(Vec<u8>);
-
-    impl fs_core_layers::BlockRead for TestDisk {
-        fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-            BlockRead::read_at(self, offset, output).map_err(|error| match error {
-                fs_core::Error::OutOfBounds { offset, len, size } => {
-                    fs_core_layers::Error::OutOfBounds { offset, len, size }
-                }
-                other => fs_core_layers::Error::Io(std::io::Error::other(other.to_string())),
-            })
-        }
-        fn size_bytes(&self) -> u64 {
-            self.0.len() as u64
-        }
-    }
 
     impl BlockRead for TestDisk {
         fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {

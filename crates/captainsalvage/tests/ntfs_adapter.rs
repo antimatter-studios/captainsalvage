@@ -4,7 +4,7 @@ use captainsalvage::filesystem::driver::Driver;
 use captainsalvage::filesystem::ntfs::Recovery;
 use fs_core::{BlockDevice, BlockRead};
 use fs_ntfs::block_io::BlockIo;
-use fs_ntfs::file::FileAPI;
+use fs_ntfs::file::NtfsFileAPI;
 use fs_ntfs::volume::Volume;
 use serde_json::json;
 use std::path::PathBuf;
@@ -26,20 +26,6 @@ impl BlockRead for Image {
             })?;
         output.copy_from_slice(bytes);
         Ok(())
-    }
-    fn size_bytes(&self) -> u64 {
-        self.0.lock().unwrap().len() as u64
-    }
-}
-/// The FAT driver reads through the next rust-fs-core's trait, so the adapter's `Driver` asks for both.
-impl fs_core_layers::BlockRead for Image {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        BlockRead::read_at(self, offset, output).map_err(|error| match error {
-            fs_core::Error::OutOfBounds { offset, len, size } => {
-                fs_core_layers::Error::OutOfBounds { offset, len, size }
-            }
-            other => fs_core_layers::Error::Io(std::io::Error::other(other.to_string())),
-        })
     }
     fn size_bytes(&self) -> u64 {
         self.0.lock().unwrap().len() as u64

@@ -125,9 +125,9 @@ fn the_mount_block_of_ntfs_is_limited_for_a_volume_macos_gives_no_uuid() {
 /// A source with nothing on it: an exFAT adapter probed on it has no geometry, and says what it lacks all the same.
 struct Nothing;
 
-impl fs_core_layers::BlockRead for Nothing {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        Err(fs_core_layers::Error::OutOfBounds {
+impl fs_core::BlockRead for Nothing {
+    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
+        Err(fs_core::Error::OutOfBounds {
             offset,
             len: output.len() as u64,
             size: 0,
@@ -141,7 +141,7 @@ impl fs_core_layers::BlockRead for Nothing {
 #[test]
 fn the_support_exfat_and_fat_report_for_what_the_driver_decides_is_what_its_capabilities_give() {
     use captainsalvage::filesystem::generic::capability_rows;
-    use fs_core_layers::layers::{Capabilities, SalvageAdapter, VolumeHealth, VolumeSupport};
+    use fs_core::layers::{Capabilities, SalvageAdapter, VolumeHealth, VolumeSupport};
 
     let exfat = fs_exfat::salvage::ExfatSalvage::probe(&Nothing);
     let drivers: [(FilesystemKind, Capabilities); 2] = [

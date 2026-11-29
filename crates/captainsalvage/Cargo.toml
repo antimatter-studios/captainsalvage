@@ -17,15 +17,12 @@ path = "src/bin/captainsalvage.rs"
 anyhow = "1.0.104"
 bzip2-rs = "0.1.2"
 flate2 = "1.1.10"
-fs-core = { package = "rust-fs-core", version = "=0.4.5" }
-# The FAT and SquashFS drivers are built on the next rust-fs-core, whose BlockRead is another trait than 0.4.5's, which the
-# NTFS driver still uses. A device implements both until every driver is on this one. The drivers must agree on its exact version.
-fs-core-layers = { package = "rust-fs-core", version = "=0.5.1", features = ["layers"] }
+fs-core = { package = "rust-fs-core", version = "=0.5.1", features = ["layers"] }
 fs-exfat = { package = "rust-fs-exfat", git = "https://github.com/antimatter-studios/rust-fs-exfat", rev = "eb1c1f792779931654733b0312c8967905982365" }
 fs-erofs = { package = "rust-fs-erofs", git = "https://github.com/antimatter-studios/rust-fs-erofs", rev = "0204627bb5f70a3552ee2bce0d29f94cb56cfa11" }
 fs-ext4 = { package = "rust-fs-ext4", git = "https://github.com/antimatter-studios/rust-fs-ext4", rev = "4c70f07b311a87792b5b3efc8694c56f77301da1" }
 fs-fat32 = { package = "rust-fs-fat32", git = "https://github.com/antimatter-studios/rust-fs-fat", rev = "0159f5c72a0b23359a5963ff452c83ad80001a36" }
-fs-ntfs = { package = "rust-fs-ntfs", git = "https://github.com/antimatter-studios/rust-fs-ntfs", rev = "30686898c90701ef302eeb3143cbd65bcd75bd78" }
+fs-ntfs = { package = "rust-fs-ntfs", git = "https://github.com/antimatter-studios/rust-fs-ntfs", rev = "0c59f4d2b19061652d5742ee417be587f0bbde0a" }
 fs-squashfs = { package = "rust-fs-squashfs", git = "https://github.com/antimatter-studios/rust-fs-squashfs", rev = "d17048f55aded8c23cb78f19f01c807bc027d30a" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
 libc = "0.2.191"

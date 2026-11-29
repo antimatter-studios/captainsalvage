@@ -16,7 +16,7 @@
 
 use super::Support;
 use anyhow::{anyhow, Context, Result};
-use fs_core_layers::layers::{
+use fs_core::layers::{
     Candidate, CandidateKind, CandidateState, Capabilities, Damage, DamageReport, DirEntry,
     ExtentWalk, Feature, FileAPI, Geometry, Integrity, MaterializeReport, NodeKind, OpenVolume,
     Parent, Plan, PrimitiveAPI, SalvageAdapter, Tree, VolumeHealth, VolumeSupport,
@@ -123,7 +123,7 @@ where
     }
 
     /// The structures the driver names (boot sector, superblock, tables), and where each is.
-    pub fn structures(&self) -> Result<Vec<fs_core_layers::layers::Structure>> {
+    pub fn structures(&self) -> Result<Vec<fs_core::layers::Structure>> {
         Ok(self.volume.structures()?)
     }
 

@@ -200,19 +200,20 @@ fn the_old_adapter_still_copies_one_cluster_of_a_deleted_file_and_says_nothing_o
 
 #[test]
 fn what_the_engine_reads_of_every_entry_is_what_the_drivers_own_copy_makes() {
-    use fs_core_layers::layers::{CandidateKind, CandidateState};
+    use fs_core::layers::{CandidateKind, CandidateState};
     struct Memory(Vec<u8>);
-    impl fs_core_layers::BlockRead for Memory {
-        fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
+    impl fs_core::BlockRead for Memory {
+        fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
             let size = self.0.len() as u64;
             let start = offset as usize;
-            let bytes = self.0.get(start..start + output.len()).ok_or(
-                fs_core_layers::Error::OutOfBounds {
-                    offset,
-                    len: output.len() as u64,
-                    size,
-                },
-            )?;
+            let bytes =
+                self.0
+                    .get(start..start + output.len())
+                    .ok_or(fs_core::Error::OutOfBounds {
+                        offset,
+                        len: output.len() as u64,
+                        size,
+                    })?;
             output.copy_from_slice(bytes);
             Ok(())
         }

@@ -403,7 +403,7 @@ pub enum EntrySource {
 /// What the engine keeps to read a driver's candidate: the storage its walk reached, and the size the record claims.
 #[derive(Clone, Debug)]
 pub struct DriverStream {
-    pub walk: fs_core_layers::layers::ExtentWalk,
+    pub walk: fs_core::layers::ExtentWalk,
     pub length: u64,
     /// For a candidate that is not a stream of bytes the driver walks (a symbolic link, a special file): its path from the root,
     /// by which the driver's file layer reads it.

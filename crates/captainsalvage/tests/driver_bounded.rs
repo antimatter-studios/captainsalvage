@@ -7,7 +7,7 @@ use captainsalvage::scan::{run_scan, ScanOptions};
 use captainsalvage::source::{BlockSource, MemorySource, ReadStats};
 use captainsalvage::volume::Volume;
 use captainsalvage::workspace::Workspace;
-use fs_core_layers::layers::{
+use fs_core::layers::{
     CandidateKind, CandidateState, Damage, Extent, ExtentWalk, Geometry, Integrity, Structure,
     VolumeHealth, VolumeSupport, WalkEnd,
 };

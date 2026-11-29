@@ -278,7 +278,6 @@ write` keeps this file current.
 - **rhai** 1.27.0, MIT OR Apache-2.0: [text 1](#text-1), [text 6](#text-6)
 - **rsqlite-vfs** 0.2.0, MIT: no license file shipped
 - **rusqlite** 0.41.1, MIT: [text 140](#text-140)
-- **rust-fs-core** 0.4.5, MIT: [text 179](#text-179)
 - **rust-fs-core** 0.5.1, MIT: [text 179](#text-179)
 - **rust-fs-erofs** 0.6.0, MIT: [text 179](#text-179)
 - **rust-fs-exfat** 0.4.0, MIT: [text 180](#text-180)

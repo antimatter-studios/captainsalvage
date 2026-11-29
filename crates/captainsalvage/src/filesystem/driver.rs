@@ -2,9 +2,9 @@ use super::{DriverDevice, FileEntry, FilesystemKind, FilesystemVolume};
 use crate::disk::{RawDisk, RegionSource};
 use anyhow::{bail, Result};
 use fs_core::BlockRead;
-use fs_ntfs::file::FileAPI;
+use fs_ntfs::file::NtfsFileAPI;
 use fs_ntfs::volume::Volume;
-use fs_ntfs::VolumeAPI;
+use fs_ntfs::NtfsVolumeAPI;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -26,16 +26,6 @@ impl BlockRead for RegionDevice {
     fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
         crate::source::BlockSource::read_exact_at(&self.source, offset, output)
             .map_err(fs_core::Error::Io)
-    }
-    fn size_bytes(&self) -> u64 {
-        self.length
-    }
-}
-
-impl fs_core_layers::BlockRead for RegionDevice {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        crate::source::BlockSource::read_exact_at(&self.source, offset, output)
-            .map_err(fs_core_layers::Error::Io)
     }
     fn size_bytes(&self) -> u64 {
         self.length

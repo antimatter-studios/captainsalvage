@@ -12,24 +12,24 @@ use std::sync::Arc;
 mod fat_support;
 use fat_support::*;
 
-/// An image in memory, read through the next rust-fs-core's trait, which the FAT driver is built on.
+/// An image in memory, readable by the filesystem drivers.
 struct Memory(Vec<u8>);
 
-impl fs_core_layers::BlockRead for Memory {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        let start = usize::try_from(offset).map_err(|_| fs_core_layers::Error::OutOfBounds {
+impl fs_core::BlockRead for Memory {
+    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
+        let start = usize::try_from(offset).map_err(|_| fs_core::Error::OutOfBounds {
             offset,
             len: output.len() as u64,
             size: self.0.len() as u64,
         })?;
-        let bytes =
-            self.0
-                .get(start..start + output.len())
-                .ok_or(fs_core_layers::Error::OutOfBounds {
-                    offset,
-                    len: output.len() as u64,
-                    size: self.0.len() as u64,
-                })?;
+        let bytes = self
+            .0
+            .get(start..start + output.len())
+            .ok_or(fs_core::Error::OutOfBounds {
+                offset,
+                len: output.len() as u64,
+                size: self.0.len() as u64,
+            })?;
         output.copy_from_slice(bytes);
         Ok(())
     }
@@ -105,7 +105,7 @@ fn app_side(fixture: &Fixture, session: &Arc<Session>) -> (Vec<Seen>, Vec<AppEnt
 }
 
 fn generic_side(generic: &Fat) -> Vec<Seen> {
-    use fs_core_layers::layers::{CandidateKind, CandidateState};
+    use fs_core::layers::{CandidateKind, CandidateState};
     let mut seen: Vec<Seen> = generic
         .candidates()
         .unwrap()
@@ -199,7 +199,7 @@ fn the_generic_adapter_finds_the_candidates_the_fat_adapter_finds_and_the_differ
         // The two entries no directory names (a lone entry in a cluster nothing points to, and bytes of a file that read like
         // one entry) are the driver's weakest candidates: found by content, not verified, flagged lone. `child by.tes` is a
         // false positive of both; the driver says so by how it reports it, and the app does not.
-        use fs_core_layers::layers::Integrity;
+        use fs_core::layers::Integrity;
         for candidate in generic.candidates().unwrap() {
             let view = generic.view(&candidate);
             let lone = view.detail["loneEntry"].as_bool().unwrap();
@@ -272,7 +272,7 @@ fn entries_in_an_orphaned_directory_cluster_are_found_by_content_by_both_adapter
             .unwrap();
         assert_eq!(
             generic.view(two).integrity,
-            fs_core_layers::layers::Integrity::Unchecked,
+            fs_core::layers::Integrity::Unchecked,
             "found by content, not verified"
         );
         let mut copied = Vec::new();
@@ -300,7 +300,7 @@ fn entries_in_an_orphaned_directory_cluster_are_found_by_content_by_both_adapter
 }
 
 /// The clusters a walk's extents cover, from the volume's own numbering: cluster 2 is at the first data byte.
-fn clusters_of(walk: &fs_core_layers::layers::ExtentWalk, fixture: &Fixture) -> Vec<u32> {
+fn clusters_of(walk: &fs_core::layers::ExtentWalk, fixture: &Fixture) -> Vec<u32> {
     let data = fixture.data_sector as u64 * 512;
     walk.extents
         .iter()
@@ -362,7 +362,7 @@ fn the_generic_adapter_places_the_extents_the_tree_and_the_bytes_as_the_fat_adap
             // The extents: the clusters each claims. A deleted entry's chain is cleared, so the driver follows the claim
             // as one run, which is what the app does with `chainFallbackContiguous` on (below).
             let walk = generic.extents(candidate).unwrap();
-            assert_eq!(walk.end, fs_core_layers::layers::WalkEnd::Complete, "{at}");
+            assert_eq!(walk.end, fs_core::layers::WalkEnd::Complete, "{at}");
             if seen.live {
                 let clusters = session
                     .volume
@@ -488,20 +488,11 @@ impl fs_core::BlockRead for AppDisk {
     }
 }
 
-impl fs_core_layers::BlockRead for AppDisk {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        fs_core_layers::BlockRead::read_at(&Memory(self.0.clone()), offset, output)
-    }
-    fn size_bytes(&self) -> u64 {
-        self.0.len() as u64
-    }
-}
-
 #[test]
 fn the_support_rows_come_from_what_the_driver_lacks() {
     use captainsalvage::filesystem::generic::capability_rows;
     use captainsalvage::filesystem::Support;
-    use fs_core_layers::layers::{Capabilities, Feature, HealthState, VolumeHealth, VolumeSupport};
+    use fs_core::layers::{Capabilities, Feature, HealthState, VolumeHealth, VolumeSupport};
     let row = |rows: &[captainsalvage::filesystem::generic::DerivedCapability], name: &str| {
         rows.iter()
             .find(|row| row.feature == name)
@@ -603,8 +594,7 @@ fn the_generic_adapter_reports_what_the_driver_says_of_the_volume() {
         // The fixture's first FAT entry does not carry the media descriptor, which the driver reports as it is, never hidden.
         let health = generic.health().unwrap();
         assert!(
-            !health.findings.is_empty()
-                && health.state == fs_core_layers::layers::HealthState::Degraded,
+            !health.findings.is_empty() && health.state == fs_core::layers::HealthState::Degraded,
             "{kind}: {health:?}"
         );
         let (damage, report) = generic.damage().unwrap();

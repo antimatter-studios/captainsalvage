@@ -378,8 +378,7 @@ dependencies = [
  "rars",
  "rhai",
  "rusqlite",
- "rust-fs-core 0.4.5",
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "rust-fs-erofs",
  "rust-fs-exfat",
  "rust-fs-ext4",
@@ -3240,12 +3239,6 @@ dependencies = [
 
 [[package]]
 name = "rust-fs-core"
-version = "0.4.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "098237625d671fe7541c1d2453880185b3ccda81f7170a2e0d371cf5bc0972b6"
-
-[[package]]
-name = "rust-fs-core"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5565c39c9e33464399bb7ad1c2061d52d113ffacce8a23af919e69347969552"
@@ -3265,7 +3258,7 @@ dependencies = [
  "lru",
  "lz4_flex",
  "lzma-rs",
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "ruzstd 0.8.3",
 ]
 
@@ -3274,7 +3267,7 @@ name = "rust-fs-exfat"
 version = "0.4.0"
 source = "git+https://github.com/antimatter-studios/rust-fs-exfat?rev=eb1c1f792779931654733b0312c8967905982365#eb1c1f792779931654733b0312c8967905982365"
 dependencies = [
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "serde",
  "sha2 0.10.9",
 ]
@@ -3288,7 +3281,7 @@ dependencies = [
  "caseless",
  "crc32c",
  "js-sys",
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "serde",
  "unicode-normalization",
 ]
@@ -3298,18 +3291,19 @@ name = "rust-fs-fat32"
 version = "0.1.0"
 source = "git+https://github.com/antimatter-studios/rust-fs-fat?rev=0159f5c72a0b23359a5963ff452c83ad80001a36#0159f5c72a0b23359a5963ff452c83ad80001a36"
 dependencies = [
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "serde",
 ]
 
 [[package]]
 name = "rust-fs-ntfs"
 version = "0.11.0"
-source = "git+https://github.com/antimatter-studios/rust-fs-ntfs?rev=30686898c90701ef302eeb3143cbd65bcd75bd78#30686898c90701ef302eeb3143cbd65bcd75bd78"
+source = "git+https://github.com/antimatter-studios/rust-fs-ntfs?rev=0c59f4d2b19061652d5742ee417be587f0bbde0a#0c59f4d2b19061652d5742ee417be587f0bbde0a"
 dependencies = [
  "libc",
  "log",
- "rust-fs-core 0.4.5",
+ "rust-fs-core",
+ "serde",
  "sha2 0.10.9",
 ]
 
@@ -3322,7 +3316,7 @@ dependencies = [
  "lru",
  "lz4_flex",
  "lzma-rs",
- "rust-fs-core 0.5.1",
+ "rust-fs-core",
  "rust-lzo1x",
  "ruzstd 0.8.3",
  "serde",

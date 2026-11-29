@@ -1,7 +1,7 @@
 use super::driver::RegionDevice;
 use crate::disk::RawDisk;
 use anyhow::{ensure, Context, Result};
-use fs_ntfs::primitives::{AttributeValue, PrimitiveAPI, RecordEvidence};
+use fs_ntfs::primitives::{AttributeValue, NtfsPrimitiveAPI, RecordEvidence};
 use fs_ntfs::volume::RawVolume;
 use serde::Serialize;
 
