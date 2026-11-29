@@ -1183,7 +1183,6 @@ The libraries the app names itself:
 | `react-dom` | 19.3.1 | MIT | window |
 | `rhai` | 1.27.0 | MIT OR Apache-2.0 | captainsalvage |
 | `rusqlite` | 0.41.1 | MIT | captainsalvage |
-| `rust-fs-core` | 0.4.5 | MIT | captainsalvage |
 | `rust-fs-core` | 0.5.1 | MIT | captainsalvage |
 | `rust-fs-erofs` | 0.6.0 | MIT | captainsalvage |
 | `rust-fs-exfat` | 0.4.0 | MIT | captainsalvage |

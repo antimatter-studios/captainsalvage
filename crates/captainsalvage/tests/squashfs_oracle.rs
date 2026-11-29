@@ -30,7 +30,7 @@
 #![cfg(feature = "oracle")]
 
 use captainsalvage::filesystem::generic::GenericVolume;
-use fs_core_layers::layers::{CandidateKind, CandidateState, FileAPI, Integrity, NodeKind};
+use fs_core::layers::{CandidateKind, CandidateState, FileAPI, Integrity, NodeKind};
 use fs_squashfs::layers::SquashfsVolume;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,9 +151,9 @@ fn sha(bytes: &[u8]) -> String {
 /// An image in memory, read through rust-fs-core's trait, which the SquashFS driver is built on.
 struct Memory(Vec<u8>);
 
-impl fs_core_layers::BlockRead for Memory {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        let outside = || fs_core_layers::Error::OutOfBounds {
+impl fs_core::BlockRead for Memory {
+    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
+        let outside = || fs_core::Error::OutOfBounds {
             offset,
             len: output.len() as u64,
             size: self.0.len() as u64,

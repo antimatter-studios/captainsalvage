@@ -316,8 +316,8 @@ impl RangeList {
     /// `Compressed` and is decoded by the driver, a run the format allocated but did not write and every hole are `Sparse`,
     /// and bytes the walk did not reach are `Missing` (zeros past a complete walk's end are `Sparse`). Nothing is
     /// assumed contiguous, and nothing is a cluster.
-    pub fn from_walk(walk: &fs_core_layers::layers::ExtentWalk) -> Self {
-        use fs_core_layers::layers::WalkEnd;
+    pub fn from_walk(walk: &fs_core::layers::ExtentWalk) -> Self {
+        use fs_core::layers::WalkEnd;
         let mut ranges: Vec<Range> = Vec::new();
         let mut at = 0u64;
         let mut push =
@@ -1009,9 +1009,9 @@ mod tests {
     fn walk_of(
         extents: Vec<Run>,
         claimed: u64,
-        end: fs_core_layers::layers::WalkEnd,
-    ) -> fs_core_layers::layers::ExtentWalk {
-        use fs_core_layers::layers::{Encoding, Extent, ExtentWalk, WalkExtent};
+        end: fs_core::layers::WalkEnd,
+    ) -> fs_core::layers::ExtentWalk {
+        use fs_core::layers::{Encoding, Extent, ExtentWalk, WalkExtent};
         ExtentWalk {
             extents: extents
                 .into_iter()
@@ -1036,7 +1036,7 @@ mod tests {
 
     #[test]
     fn a_driver_walk_becomes_readable_compressed_and_sparse_ranges_with_holes_between() {
-        use fs_core_layers::layers::WalkEnd;
+        use fs_core::layers::WalkEnd;
         // 0..100 stored as it is, a hole to 300, 300..400 stored encoded (60 stored bytes decoding to the run), 400..450 not
         // written, and a claim of 600: the end of a complete walk is zeros.
         let walk = walk_of(
@@ -1076,7 +1076,7 @@ mod tests {
 
     #[test]
     fn what_a_walk_did_not_reach_is_missing_and_a_walk_of_nothing_is_empty() {
-        use fs_core_layers::layers::WalkEnd;
+        use fs_core::layers::WalkEnd;
         let walk = walk_of(vec![(0, 0, 200, false, None)], 1000, WalkEnd::Broken);
         let list = RangeList::from_walk(&walk);
         assert_eq!(list.bytes_of(RangeKind::Readable), 200);

@@ -19,12 +19,12 @@ use super::{
 use crate::changes::StructureCopy;
 use crate::source::BlockSource;
 use anyhow::{anyhow, bail, Result};
-use fs_core_layers::layers::{
+use fs_core::layers::{
     Candidate, CandidateKind, CandidateState, Capabilities, Damage, Extent, ExtentWalk, FileAPI,
     Geometry, Integrity, OpenVolume, Parent, PrimitiveAPI, Probe, Recognition, SalvageAdapter,
     Structure, StructureRole, VolumeHealth, VolumeSupport,
 };
-use fs_core_layers::BlockRead;
+use fs_core::BlockRead;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::ops::ControlFlow;
@@ -282,10 +282,10 @@ where
             .map_err(|error| anyhow!("{error}"))?
             .kind;
         let whole = match kind {
-            fs_core_layers::layers::NodeKind::Symlink => volume
+            fs_core::layers::NodeKind::Symlink => volume
                 .read_link(&node)
                 .map_err(|error| anyhow!("{error}"))?,
-            fs_core_layers::layers::NodeKind::File => {
+            fs_core::layers::NodeKind::File => {
                 let mut bytes = vec![0u8; usize::try_from(length)?];
                 let read = volume
                     .read_at(&node, start, &mut bytes)
@@ -588,8 +588,8 @@ struct Prefix {
 }
 
 impl BlockRead for Prefix {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        let outside = || fs_core_layers::Error::OutOfBounds {
+    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
+        let outside = || fs_core::Error::OutOfBounds {
             offset,
             len: output.len() as u64,
             size: self.size,
@@ -802,7 +802,7 @@ pub fn entries_in_cluster(
             Err(_) if node => ExtentWalk {
                 extents: Vec::new(),
                 claimed: 0,
-                end: fs_core_layers::layers::WalkEnd::Complete,
+                end: fs_core::layers::WalkEnd::Complete,
             },
             Err(_) => continue,
         };
@@ -815,7 +815,7 @@ pub fn entries_in_cluster(
         } else {
             record.size.unwrap_or(walk.claimed)
         };
-        let complete = walk.end == fs_core_layers::layers::WalkEnd::Complete;
+        let complete = walk.end == fs_core::layers::WalkEnd::Complete;
         entries.push(SalvageEntry {
             offset: (record.location.offset - start) as usize,
             name: record.name.clone().unwrap_or_default(),

@@ -23,7 +23,7 @@ use crate::changes::StructureCopy;
 use crate::ranges::RangeList;
 use crate::source::BlockSource;
 use anyhow::Result;
-use fs_core_layers::layers::{CandidateKind, CandidateState, Integrity};
+use fs_core::layers::{CandidateKind, CandidateState, Integrity};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -86,15 +86,6 @@ impl Overlay {
             }
         }
         Ok(())
-    }
-}
-
-impl fs_core_layers::BlockRead for Overlay {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core_layers::Result<()> {
-        self.read(offset, output).map_err(fs_core_layers::Error::Io)
-    }
-    fn size_bytes(&self) -> u64 {
-        self.length
     }
 }
 
@@ -264,7 +255,7 @@ pub fn sets(
 /// engine follows the FAT itself.
 fn walk_of(
     generic: &GenericFat,
-    candidate: &fs_core_layers::layers::Candidate<fs_fat32::layers::FatDetail>,
+    candidate: &fs_core::layers::Candidate<fs_fat32::layers::FatDetail>,
     geometry: &VolumeGeometry,
     guessed: bool,
 ) -> Option<FatWalk> {
