@@ -1429,10 +1429,10 @@ The latest versions. [CHANGELOG.md](CHANGELOG.md) has the full history.
 ## Releases
 
 Each version is on the [releases page](https://github.com/antimatter-studios/captainsalvage/releases),
-with its notes from `CHANGELOG.md`. No releases currently have app builds attached: the builds
-that were mistakenly published for v0.1.0 and v0.2.0 have been removed. Future app builds will
-be distributed through private storage, since anything attached to GitHub can be downloaded by
-anyone who can read the repository.
+with its notes from `CHANGELOG.md`. No releases have app builds attached: the builds
+that were mistakenly published for v0.1.0 and v0.2.0 have been removed. Pipelines put app builds
+in [private storage](#builds), since anything attached to GitHub can be downloaded by anyone who
+can read the repository.
 
 To build the app yourself, run `python3 scripts/release.py build`. Builds are for Apple Silicon
 and are not signed yet, so macOS asks you to approve the app the first time.
@@ -1462,12 +1462,52 @@ newest ten versions into this README, and sets the version. When that has merged
 To try a release before its pull request merges, run `scripts/create-release --rc` on the release
 branch. It tags `v0.4.0-rc1`, and `-rc2` after more commits, on a commit that says that version
 everywhere, so a build and the app show it. Add `--install` to build it and install it for this
-user. A candidate publishes nothing, and no pipeline runs for it. When the release has been tagged,
-its candidates are deleted.
+user. A candidate publishes nothing on GitHub; its tag starts a pipeline that builds it into
+[private storage](#builds). When the release has been tagged, its candidate tags are deleted. Their
+builds stay in storage.
 
 Going to 1.0.0 is a deliberate choice: run `scripts/create-release 1.0.0`.
 
 To try the pipeline without publishing anything, run the `release` workflow by hand.
+
+### Builds
+
+Pipelines upload each app build to the `captainsalvage-builds` bucket of our private, S3-compatible
+[Garage](https://garagehq.deuxfleurs.fr/) storage. It needs a key to read.
+
+| What is built | When | Folder in the bucket |
+|---|---|---|
+| A release | Its `vX.Y.Z` tag is pushed, after the tests pass | `vX.Y.Z/<commit>/`, kept |
+| A release candidate | Its `vX.Y.Z-rc<N>` tag is pushed | `vX.Y.Z-rc<N>/<commit>/`, kept |
+| A pull request from this repository | It carries the `build` label: when the label is added, and on each push | `pr/<number>/<commit>/`, may be expired |
+
+Each folder holds `Captain Salvage-<arch>.app.zip` (Apple Silicon, `arm64`, built on macOS and
+signed ad-hoc), `SHA256SUMS`, and `manifest.json` with the commit, tag, version, build time,
+toolchain and SDK version. The manifest is uploaded last, so a folder without one is incomplete.
+
+To fetch a build, copy its folder from wherever the bucket is mounted (on the lane machine,
+`/mnt/storage/garage/vps/captainsalvage-builds`, shared with the owner's Mac over the private Samba
+share), or with the AWS command line tool and a key that can read the bucket:
+
+```sh
+aws s3 cp --recursive "s3://captainsalvage-builds/v0.4.0-rc1/<commit>/" captain-salvage-build/ \
+  --endpoint-url "<storage endpoint>"
+```
+
+Then, on the Mac, check it, unpack it and install it for this user:
+
+```sh
+cd captain-salvage-build
+shasum -a 256 -c SHA256SUMS
+ditto -x -k "Captain Salvage-arm64.app.zip" .
+/path/to/captainsalvage/scripts/macos-app.sh install user "$PWD/Captain Salvage.app" --open
+```
+
+The upload needs the repository's Actions secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
+(the `captainsalvage-ci-upload` key, which writes to this bucket only) and the variable
+`S3_ENDPOINT`. `S3_BUCKET` and `S3_REGION` are variables too, needed only to change the defaults,
+`captainsalvage-builds` and `garage`. While neither secret is set, the upload step uploads nothing,
+says so in the run, and the pipeline passes.
 
 ## Roadmap
 

@@ -113,8 +113,9 @@ cut from it the same way, in one command. A candidate lets the version be built
 and installed here under a real number and a real tag, before anything merges. Add `--build`, or
 `--install` to install it for this user too, to do that in a scratch worktree at the tag.
 
-- A candidate is tagged, not cut: no notes, no squash, no pipeline, no GitHub Release, and a build
-  never goes on GitHub. The release pull request keeps `VERSION` at X.Y.Z, so what merges is final.
+- A candidate is tagged, not cut: no notes, no squash, no GitHub Release, and a build never goes on
+  GitHub. Its tag starts `build.yml`, which builds it into private storage (the README's Builds
+  section). The release pull request keeps `VERSION` at X.Y.Z, so what merges is final.
 - The tag points at a commit beside the branch head that says `X.Y.Z-rc<N>` in `VERSION` and every
   manifest and lock file, so the build and the app show the candidate's number. It is reachable only
   through the tag. `scripts/tag-kind` says what a tag may look like, once: `vX.Y.Z` is final, must be

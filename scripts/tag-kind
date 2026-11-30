@@ -6,14 +6,16 @@
 #   vX.Y.Z       final      the release. It is made from main, and the pipeline builds and
 #                           publishes it.
 #   vX.Y.Z-rc<N> candidate  a build to try before its release pull request merges. It is tagged,
-#                           not cut: it may point at any commit, no notes are written for it, and
-#                           no pipeline runs for it. It is retired when its release ships.
+#                           not cut: it may point at any commit, and no notes are written for it.
+#                           The pipeline only builds it into private storage (build.yml). It is
+#                           retired when its release ships.
 #
 # THE DISCRIMINATOR IS -rc, not "has a suffix". Anything that is neither of these shapes is an
 # error, not a default, because the answer a careless rule falls back to is "final", the one that
 # publishes. v1.0.0-RC1, v1.0.0-rc, v1.0.0-rc0 and v1.0.0-hotfix would all have shipped.
 #
-# Read by scripts/release.py, scripts/create-release and .github/workflows/release.yml. github-guard's
+# Read by scripts/release.py, scripts/create-release, scripts/upload-build.py (through release.py) and
+# .github/workflows/release.yml and build.yml. github-guard's
 # git-tags-on-main and git-changelog hooks cannot call this file, because a hook that runs a file out
 # of the working tree would let a branch replace what runs next, so they carry a copy of the
 # candidate shape (gg_is_release_candidate in its lib/common.sh) and a test holds the two together.
