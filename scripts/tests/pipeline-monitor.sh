@@ -19,7 +19,9 @@ case "$3" in
     fetch) exit 0 ;;
     show)
         [ "${MONITOR_ROSTER_ERROR:-0}" = 0 ] || exit 1
-        if [ "${MONITOR_MERGE_SCENARIOS:-0}" = 1 ]; then
+        if [ "${MONITOR_STACK_SCENARIOS:-0}" = 1 ]; then
+            printf '%s\n' 'CONSTELLATION_REPOSITORIES=(stacked:o/stacked pending:o/pending refused:o/refused moved:o/moved noclone:o/noclone queue-noclone:o/queue-noclone)'
+        elif [ "${MONITOR_MERGE_SCENARIOS:-0}" = 1 ]; then
             printf '%s\n' 'CONSTELLATION_REPOSITORIES=(queue:o/queue denied:o/denied direct:o/direct protected:o/protected captainsalvage:antimatter-studios/captainsalvage)'
         else
             printf '%s\n' 'CONSTELLATION_REPOSITORIES=(error:o/error held:o/held conflict:o/conflict issue:o/issue healthy:o/healthy)'
@@ -36,6 +38,34 @@ if [ "$1" = issue ]; then
     printf '%s\n' CLOSED
     exit
 fi
+if [ "$1 $2" = 'stack merge' ]; then
+    test "$3 $4 $5" = '7 --yes --squash'
+    project="${PWD##*/}"
+    test "$PWD" = "$PIPELINE_MONITOR_PROJECTS_DIR/$project"
+    printf '%s\n' "stack-merge $project" >> "$MONITOR_FIXTURES/mutations"
+    case "$project" in
+        stacked) printf '%s\n' 'Merged 1 pull request into trunk' ;;
+        pending) printf '%s\n' 'Merge is still in progress. Check the pull requests on GitHub.' ;;
+        refused) printf '%s\n' 'required status check "ci" is expected' >&2; exit 1 ;;
+        *) exit 99 ;;
+    esac
+    exit
+fi
+case "$2" in
+    repos/o/*/pulls/7)
+        project="${2#repos/o/}"; project="${project%/pulls/7}"
+        case "$4" in
+            .head.sha) if [ "$project" = moved ]; then echo newer-head; else echo checked-head; fi ;;
+            .merged) if [ "$project" = stacked ]; then echo true; else echo false; fi ;;
+            *) exit 99 ;;
+        esac
+        exit ;;
+esac
+if [ "$2 $3" = 'graphql -f' ] && [ "$6" = 'id=stack-7' ]; then
+    printf '%s\n' enqueue-stack >> "$MONITOR_FIXTURES/mutations"
+    printf '%s\n' 'gh: Pull request is part of a stack and cannot be enqueued on its own' >&2
+    exit 1
+fi
 if [ "$2 $3" = 'graphql -f' ]; then
     case "$4" in *'expectedHeadOid: $head'*) ;; *) exit 99 ;; esac
     test "$5 $6 $7 $8" = '-f id=fixture-7 -f head=checked-head'
@@ -49,6 +79,10 @@ if [ "$2 $3" = '--method PUT' ]; then
     case "$4" in
         repos/o/denied/pulls/7/merge) printf '%s\n' 'head changed (HTTP 409)' >&2; exit 1 ;;
         repos/o/direct/pulls/7/merge) printf '%s\n' '{"merged":true}'; exit ;;
+        repos/o/stacked/pulls/7/merge|repos/o/pending/pulls/7/merge|repos/o/refused/pulls/7/merge|\
+        repos/o/moved/pulls/7/merge|repos/o/noclone/pulls/7/merge)
+            printf '%s\n' 'gh: Merging stacked PRs via this endpoint is not supported. Use the asynchronous merge endpoint instead. (HTTP 405)' >&2
+            exit 1 ;;
         *) exit 99 ;;
     esac
 fi
@@ -56,12 +90,12 @@ test "$1 $2 $3" = 'api graphql --paginate'
 project="${!#}"; project="${project#name=}"
 printf '%s\n' "$project" >> "$MONITOR_FIXTURES/queries"
 case "$project" in
-    queue|denied|direct|protected|captainsalvage)
+    queue|denied|direct|protected|captainsalvage|stacked|pending|refused|moved|noclone|queue-noclone)
         jq -cn --arg project "$project" '
           {id:"fixture-7", number:7, title:"Fixture", url:"fixture/pr/7",
            headRefName:"change", headRefOid:"checked-head", baseRefName:"trunk",
            mergeable:"MERGEABLE", mergeStateStatus:"CLEAN", reviewDecision:null,
-           isInMergeQueue:false, isMergeQueueEnabled:($project == "queue"), autoMergeRequest:null,
+           isInMergeQueue:false, isMergeQueueEnabled:($project | IN("queue", "queue-noclone")), autoMergeRequest:null,
            isDraft:false, author:{login:"christhomas"}, additions:1, deletions:0, labels:{nodes:[]},
            commits:{nodes:[{commit:{oid:"checked-head",statusCheckRollup:{state:"SUCCESS",
              contexts:{nodes:[{__typename:"CheckRun",name:"ci",status:"COMPLETED",conclusion:"SUCCESS"}]}}}}]}} as $pr |
@@ -82,6 +116,7 @@ case "$project" in
              ($pr | .commits.nodes[0].commit.statusCheckRollup.state = "PENDING"),
              ($pr | .commits.nodes[0].commit.statusCheckRollup.contexts.nodes[0].status = "IN_PROGRESS")
            ] | to_entries | map(.value + {number:(.key + 7)})
+           elif $project == "queue-noclone" then [($pr | .id = "stack-7")]
            else [$pr] end) as $prs |
           {data:{repository:{defaultBranchRef:{name:"trunk"},pullRequests:{totalCount:($prs|length),nodes:$prs}}}}' ;;
     error) printf '%s\n' '{"data":{"repository":null},"errors":[{"message":"test permission error"}]}' ;;
@@ -239,3 +274,25 @@ check 'merged — PR #7' "$sandbox/merge-live"
 check '1 queued, 1 merged, 1 merge(s) failed' "$sandbox/merge-live"
 test "$(cat "$sandbox/mutations")" = "$(printf '%s\n' enqueue repos/o/denied/pulls/7/merge repos/o/direct/pulls/7/merge)"
 test "$(wc -l < "$sandbox/selections" | tr -d ' ')" = 2
+
+# A stacked PR in a repository without a merge queue: GitHub refuses the merge endpoint, so the
+# monitor merges it with `gh stack merge` from the local clone.
+export MONITOR_STACK_SCENARIOS=1
+mkdir -p "$PIPELINE_MONITOR_PROJECTS_DIR"/{stacked,pending,refused,moved}
+rm "$sandbox/mutations"
+status=0
+/bin/bash "$REPO/scripts/pipeline-monitor" --mode merge > "$sandbox/stack-live" 2>&1 || status=$?
+test "$status" = 1
+check 'merged — PR #7 (fixture/pr/7) through the stack' "$sandbox/stack-live"
+check 'queued — PR #7 (fixture/pr/7) through the stack; GitHub is still merging it' "$sandbox/stack-live"
+check 'gh stack merge: required status check "ci" is expected' "$sandbox/stack-live"
+check 'gh stack merge skipped: expected head checked-head, GitHub reports newer-head' "$sandbox/stack-live"
+check "gh stack merge skipped: no local clone at $PIPELINE_MONITOR_PROJECTS_DIR/noclone (set PIPELINE_MONITOR_PROJECTS_DIR)" "$sandbox/stack-live"
+check "gh stack merge skipped: no local clone at $PIPELINE_MONITOR_PROJECTS_DIR/queue-noclone (set PIPELINE_MONITOR_PROJECTS_DIR)" "$sandbox/stack-live"
+check '1 queued, 1 merged, 4 merge(s) failed' "$sandbox/stack-live"
+test "$(cat "$sandbox/mutations")" = "$(printf '%s\n' \
+    repos/o/stacked/pulls/7/merge 'stack-merge stacked' \
+    repos/o/pending/pulls/7/merge 'stack-merge pending' \
+    repos/o/refused/pulls/7/merge 'stack-merge refused' \
+    repos/o/moved/pulls/7/merge repos/o/noclone/pulls/7/merge enqueue-stack)"
+printf '%s\n' 'ok — only checked heads with a local clone were merged through the stack'
