@@ -25,6 +25,7 @@ fs-ext4 = { package = "rust-fs-ext4", git = "https://github.com/antimatter-studi
 fs-fat32 = { package = "rust-fs-fat32", git = "https://github.com/antimatter-studios/rust-fs-fat", rev = "0159f5c72a0b23359a5963ff452c83ad80001a36" }
 fs-ntfs = { package = "rust-fs-ntfs", git = "https://github.com/antimatter-studios/rust-fs-ntfs", rev = "0c59f4d2b19061652d5742ee417be587f0bbde0a" }
 fs-squashfs = { package = "rust-fs-squashfs", git = "https://github.com/antimatter-studios/rust-fs-squashfs", rev = "d17048f55aded8c23cb78f19f01c807bc027d30a" }
+fs-xfs = { package = "rust-fs-xfs", git = "https://github.com/antimatter-studios/rust-fs-xfs", rev = "6faf6edba549fa73ff6c9cb26adcfac9a4d48785" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
 libc = "0.2.191"
 rars = { version = "0.12.4", default-features = false }
@@ -125,6 +126,10 @@ required-features = ["oracle"]
 
 [[test]]
 name = "erofs_oracle"
+required-features = ["oracle"]
+
+[[test]]
+name = "driver_format_oracle"
 required-features = ["oracle"]
 
 [[test]]

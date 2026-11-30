@@ -285,6 +285,7 @@ write` keeps this file current.
 - **rust-fs-fat32** 0.1.0, MIT: [text 181](#text-181)
 - **rust-fs-ntfs** 0.11.0, MIT OR Apache-2.0: [text 182](#text-182), [text 180](#text-180), [text 183](#text-183)
 - **rust-fs-squashfs** 0.4.0, MIT: [text 179](#text-179)
+- **rust-fs-xfs** 0.14.2, MIT: [text 180](#text-180)
 - **rust-lzo1x** 0.4.0, MIT: [text 180](#text-180)
 - **rustc-hash** 2.1.3, Apache-2.0 OR MIT: [text 14](#text-14), [text 6](#text-6)
 - **rustix** 1.1.6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 141](#text-141), [text 6](#text-6)
