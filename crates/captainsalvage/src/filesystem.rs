@@ -47,6 +47,7 @@ pub enum FilesystemKind {
     Erofs,
     Xfs,
     Btrfs,
+    Bcachefs,
 }
 
 impl fmt::Display for FilesystemKind {
@@ -62,6 +63,7 @@ impl fmt::Display for FilesystemKind {
             Self::Erofs => "EROFS",
             Self::Xfs => "XFS",
             Self::Btrfs => "Btrfs",
+            Self::Bcachefs => "bcachefs",
         })
     }
 }
@@ -78,7 +80,7 @@ pub fn read_head<E: Into<anyhow::Error>>(
     if &head[3..11] == BITLOCKER_OEM_ID {
         return Ok(head);
     }
-    for end in [2048, HEAD_BYTES] {
+    for end in [2048, 9 * 512, HEAD_BYTES] {
         if FilesystemKind::detect_boot_sector(&head).is_ok() {
             break;
         }
@@ -220,7 +222,12 @@ impl FilesystemKind {
     pub fn claims(self) -> Claims {
         match self {
             Self::Ntfs => Claims::RunList,
-            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs | Self::Btrfs => Claims::Driver,
+            Self::Squashfs
+            | Self::Ext4
+            | Self::Erofs
+            | Self::Xfs
+            | Self::Btrfs
+            | Self::Bcachefs => Claims::Driver,
             Self::Exfat | Self::Fat12 | Self::Fat16 | Self::Fat32 => Claims::Chain,
         }
     }
@@ -246,9 +253,12 @@ impl FilesystemKind {
                     capability("mount_block", Supported, "macOS is refused a mount of the volume while the app is open."),
                 ]
             }
-            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs | Self::Btrfs => {
-                drivers::capability_table(self)
-            }
+            Self::Squashfs
+            | Self::Ext4
+            | Self::Erofs
+            | Self::Xfs
+            | Self::Btrfs
+            | Self::Bcachefs => drivers::capability_table(self),
             Self::Fat12 | Self::Fat16 | Self::Fat32 => {
                 let fat = drivers::DriverRows::new(fs_fat32::layers::salvage_capabilities());
                 vec![
@@ -945,7 +955,8 @@ mod tests {
             | FilesystemKind::Ext4
             | FilesystemKind::Erofs
             | FilesystemKind::Xfs
-            | FilesystemKind::Btrfs => {
+            | FilesystemKind::Btrfs
+            | FilesystemKind::Bcachefs => {
                 panic!("not a FAT variant")
             }
         };
@@ -986,7 +997,8 @@ mod tests {
             | FilesystemKind::Ext4
             | FilesystemKind::Erofs
             | FilesystemKind::Xfs
-            | FilesystemKind::Btrfs => {
+            | FilesystemKind::Btrfs
+            | FilesystemKind::Bcachefs => {
                 unreachable!()
             }
         }

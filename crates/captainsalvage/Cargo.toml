@@ -20,6 +20,7 @@ bzip2-rs = "0.1.2"
 flate2 = "1.1.10"
 fs-core = { package = "rust-fs-core", version = "=0.5.1", features = ["layers"] }
 fs-btrfs = { package = "rust-fs-btrfs", git = "https://github.com/antimatter-studios/rust-fs-btrfs", rev = "f4b086061d888b53ed995af113696562327cf433" }
+fs-bcachefs = { package = "rust-fs-bcachefs", git = "https://github.com/antimatter-studios/rust-fs-bcachefs", rev = "f0b9c463d3c84930f24f4ff47a221513d946345e" }
 fs-exfat = { package = "rust-fs-exfat", git = "https://github.com/antimatter-studios/rust-fs-exfat", rev = "eb1c1f792779931654733b0312c8967905982365" }
 fs-erofs = { package = "rust-fs-erofs", git = "https://github.com/antimatter-studios/rust-fs-erofs", rev = "0204627bb5f70a3552ee2bce0d29f94cb56cfa11" }
 fs-ext4 = { package = "rust-fs-ext4", git = "https://github.com/antimatter-studios/rust-fs-ext4", rev = "4c70f07b311a87792b5b3efc8694c56f77301da1" }

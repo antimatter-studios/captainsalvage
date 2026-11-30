@@ -82,7 +82,8 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
             _ => panic!("bad oracle line: {line}"),
         }
     }
-    assert_eq!(expected.len(), 4, "the oracle must list the whole fixture");
+    assert_eq!(expected.values().flatten().count(), 3);
+    assert_eq!(expected.get("manual"), Some(&None));
     let image = share.join("volume.img");
     let workspace = Workspace::at(share.join("workspace")).unwrap();
     let session = Session::with_source(
@@ -123,7 +124,9 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
                 actual.insert(path, Some((row.length, sha(&preview.data))));
                 ids.push(id);
             } else {
-                pending.push((row.head.unwrap(), format!("{path}/")));
+                if let Some(head) = row.head {
+                    pending.push((head, format!("{path}/")));
+                }
                 actual.insert(path, None);
             }
         }
@@ -163,7 +166,28 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
         }
     }
     assert!(session.verify_unchanged().unwrap().unchanged);
+    let declared_size = session.volume.geometry.volume_size;
     drop(session);
+    if kind == FilesystemKind::Bcachefs {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&image)
+            .unwrap()
+            .set_len(declared_size - 512)
+            .unwrap();
+        let short =
+            captainsalvage::volume::Volume::open(Arc::new(FileSource::open(&image).unwrap()))
+                .unwrap();
+        assert_eq!(short.kind, kind);
+        assert!(
+            short
+                .damage
+                .iter()
+                .any(|finding| finding.contains("source ends before the volume")),
+            "{:?}",
+            short.damage
+        );
+    }
     std::fs::remove_dir_all(share).unwrap();
 }
 
@@ -175,4 +199,9 @@ fn xfs_scan_and_copy_match_the_linux_kernel() {
 #[test]
 fn btrfs_scan_and_copy_match_the_linux_kernel() {
     oracle_matches("btrfs", FilesystemKind::Btrfs);
+}
+
+#[test]
+fn bcachefs_scan_and_copy_match_the_reference_reader() {
+    oracle_matches("bcachefs", FilesystemKind::Bcachefs);
 }

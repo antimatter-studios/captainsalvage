@@ -460,9 +460,19 @@ const BTRFS: RegisteredDriver =
         2,
     );
 
+/// The primary bcachefs superblock is at sector 8, with its magic after the checksum.
+const BCACHEFS: RegisteredDriver =
+    RegisteredDriver::layered::<fs_bcachefs::volume::Volume<Arc<dyn BlockRead>>>(
+        FilesystemKind::Bcachefs,
+        "bcachefs",
+        &[(8 * 512 + 0x18, &fs_bcachefs::superblock::BCACHEFS_MAGIC)],
+        fs_bcachefs::salvage::adapter::capabilities,
+        2,
+    );
+
 /// Every driver the engine reads through the layers.
 pub fn registry() -> &'static [RegisteredDriver] {
-    &[SQUASHFS, EXT4, EROFS, XFS, BTRFS]
+    &[SQUASHFS, EXT4, EROFS, XFS, BTRFS, BCACHEFS]
 }
 
 /// The driver whose volumes begin with these bytes (a prefix of a source, or what a saved copy holds of them).

@@ -62,3 +62,20 @@ fn a_short_btrfs_source_opens_through_the_registry_and_reports_the_missing_tail(
         },
     );
 }
+
+#[test]
+fn bcachefs_is_identified_from_its_primary_superblock_sector() {
+    use captainsalvage::filesystem::read_head;
+    use captainsalvage::source::{BlockSource, MemorySource};
+
+    let mut image = vec![0; 9 * 512];
+    let at = 8 * 512 + 0x18;
+    image[at..at + 16].copy_from_slice(&fs_bcachefs::superblock::BCACHEFS_MAGIC);
+    let source = MemorySource::new(image);
+    let head = read_head(|offset, output| source.read_exact_at(offset, output)).unwrap();
+    assert_eq!(head.len(), 9 * 512);
+    assert_eq!(
+        FilesystemKind::detect_boot_sector(&head).unwrap(),
+        FilesystemKind::Bcachefs
+    );
+}
