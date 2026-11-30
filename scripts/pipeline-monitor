@@ -20,7 +20,8 @@
 #
 # FOR EACH REPOSITORY (horizontal mode):
 #   - Queue or squash-merge the oldest green, merge-ready PR targeting the
-#     default branch.
+#     default branch. A PR in a stack goes through `gh stack merge`, run in the
+#     repository's local clone (PIPELINE_MONITOR_PROJECTS_DIR).
 #   - Otherwise one worker goes to the candidate attempted least recently:
 #     a PR with conflicts or failing checks, or an actionable open issue that
 #     no open PR names yet (captainsalvage: issues only when it has no open
@@ -554,6 +555,34 @@ ENQUEUE_QUERY='mutation($id: ID!, $head: GitObjectID!) {
   }
 }'
 
+# `gh stack` works from a local clone. A fallback that cannot run says why in the record.
+no_clone_note() {  # project
+    echo "gh stack merge skipped: no local clone at $PROJECTS_DIR/$1 (set PIPELINE_MONITOR_PROJECTS_DIR)"
+}
+
+# Squash-merge a stacked PR in a repository without a merge queue, where GitHub refuses the merge endpoint.
+# `gh stack merge` takes no expected head, so the head is checked first. It can also return before GitHub has
+# finished, so the PR's own state decides what happened. Returns 0 when merged, 2 when GitHub is still
+# merging it, and 1 otherwise; STACK_NOTE then says why.
+merge_through_stack() {  # project, slug, number, head
+    local project="$1" slug="$2" number="$3" head="$4" current stack_out
+    STACK_NOTE=''
+    if [ ! -d "$PROJECTS_DIR/$project" ]; then
+        STACK_NOTE="$(no_clone_note "$project")"
+        return 1
+    fi
+    current="$(gh api "repos/$slug/pulls/$number" --jq .head.sha 2>&1)"
+    if [ "$current" != "$head" ]; then
+        STACK_NOTE="gh stack merge skipped: expected head $head, GitHub reports ${current:-nothing}"
+        return 1
+    fi
+    stack_out="$(cd "$PROJECTS_DIR/$project" && gh stack merge "$number" --yes --squash 2>&1)"
+    [ "$(gh api "repos/$slug/pulls/$number" --jq .merged 2>/dev/null)" != true ] || return 0
+    ! grep -q -i 'merge is still in progress' <<<"$stack_out" || return 2
+    STACK_NOTE="gh stack merge: ${stack_out:-no output}"
+    return 1
+}
+
 merge_ready_pr() {
     local project="$1" slug="$2" pr="$3" number url head output action
     number="$(jq -r .number <<<"$pr")"
@@ -589,7 +618,9 @@ merge_ready_pr() {
             return
         fi
         # A PR in a stack cannot be enqueued by GraphQL: `gh stack merge` queues it (and the layers below it).
-        if grep -q 'part of a stack' <<<"$output" && [ -d "$PROJECTS_DIR/$project" ]; then
+        if grep -q 'part of a stack' <<<"$output" && [ ! -d "$PROJECTS_DIR/$project" ]; then
+            output="$output; $(no_clone_note "$project")"
+        elif grep -q 'part of a stack' <<<"$output"; then
             stack_out="$(cd "$PROJECTS_DIR/$project" && gh stack merge "$number" --yes 2>&1)"
             queue_state="$(gh api graphql -f query='query($o:String!,$r:String!){repository(owner:$o,name:$r){mergeQueue(branch:"main"){entries(first:20){nodes{pullRequest{number}}}}}}' -f o="${slug%%/*}" -f r="${slug##*/}" --jq ".data.repository.mergeQueue.entries.nodes[].pullRequest.number" 2>/dev/null)"
             if grep -qx "$number" <<<"$queue_state" || grep -q -i 'merge strategy for main is set by the merge queue' <<<"$stack_out"; then
@@ -602,6 +633,13 @@ merge_ready_pr() {
          jq -e '.merged == true' <<<"$output" >/dev/null 2>&1; then
         record "$project" "merged — PR #$number ($url)"
         return
+    elif grep -q -i 'merging stacked PRs via this endpoint is not supported' <<<"$output"; then
+        merge_through_stack "$project" "$slug" "$number" "$head"
+        case $? in
+            0) record "$project" "merged — PR #$number ($url) through the stack"; return ;;
+            2) record "$project" "queued — PR #$number ($url) through the stack; GitHub is still merging it"; return ;;
+        esac
+        output="$output; $STACK_NOTE"
     fi
     record "$project" "merge failed — could not $action PR #$number ($url): ${output:-no confirmation from GitHub}"
 }
