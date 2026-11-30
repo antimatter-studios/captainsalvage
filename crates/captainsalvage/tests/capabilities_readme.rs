@@ -139,13 +139,15 @@ impl fs_core::BlockRead for Nothing {
 }
 
 #[test]
-fn the_support_exfat_and_fat_report_for_what_the_driver_decides_is_what_its_capabilities_give() {
+fn the_support_table_uses_capabilities_for_rows_the_legacy_drivers_decide() {
     use captainsalvage::filesystem::generic::capability_rows;
     use fs_core::layers::{Capabilities, SalvageAdapter, VolumeHealth, VolumeSupport};
 
     let exfat = fs_exfat::salvage::ExfatSalvage::probe(&Nothing);
-    let drivers: [(FilesystemKind, Capabilities); 2] = [
+    let ntfs = fs_ntfs::layers::NtfsAdapter::from_source(&Nothing);
+    let drivers: [(FilesystemKind, Capabilities); 3] = [
         (FilesystemKind::Exfat, SalvageAdapter::capabilities(&exfat)),
+        (FilesystemKind::Ntfs, ntfs.capabilities()),
         (
             FilesystemKind::Fat32,
             fs_fat32::layers::salvage_capabilities(),
@@ -166,11 +168,15 @@ fn the_support_exfat_and_fat_report_for_what_the_driver_decides_is_what_its_capa
         }
         // A row the driver limits says what the driver lacks, in the driver's own names, after the app's reason.
         let export = table.iter().find(|row| row.feature == "export").unwrap();
-        assert!(
-            export.note.starts_with("Copies are hashed")
-                && export.note.ends_with("The driver lacks encoded-extents."),
-            "{kind}: {}",
-            export.note
-        );
+        assert!(export.note.starts_with("Copies are hashed"), "{kind}");
+        if kind == FilesystemKind::Ntfs {
+            assert!(export.note.contains("encrypted"), "{kind}: {}", export.note);
+        } else {
+            assert!(
+                export.note.ends_with("The driver lacks encoded-extents."),
+                "{kind}: {}",
+                export.note
+            );
+        }
     }
 }

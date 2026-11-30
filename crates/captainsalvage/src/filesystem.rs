@@ -217,7 +217,7 @@ impl FilesystemKind {
         }
     }
 
-    /// What the app does for this filesystem, validated on synthetic images. For exFAT and FAT the driver's own
+    /// What the app does for this filesystem, validated on synthetic images. The driver's own
     /// `Capabilities` give the level of every row the driver decides (open, scan, browse, Disk Rebuilds, copy out).
     pub fn capabilities(self) -> Vec<Capability> {
         use Support::{Limited, Missing, Supported};
@@ -255,17 +255,19 @@ impl FilesystemKind {
                     capability("mount_block", Supported, "macOS is refused a mount of the volume while the app is open."),
                 ]
             }
-            Self::Ntfs => vec![
-                capability("open", Supported, "The boot sector, $MFT, $Volume, root directory and $Bitmap are read and saved as a baseline, and the baseline says which of them could not be read. A BitLocker volume is refused by name. A volume whose $Bitmap cannot be read still opens, with its allocation unknown, and a $MFT, $Volume or root record that fails its update-sequence check is reported as damage."),
-                capability("scan", Supported, "Every cluster is read for FILE records, so deleted files, old copies of the MFT and files whose folders are gone are found. Resumable."),
+            Self::Ntfs => {
+                let ntfs = drivers::DriverRows::new(drivers::ntfs_capabilities());
+                vec![
+                ntfs.row("open", "The boot sector, $MFT, $Volume, root directory and $Bitmap are read and saved as a baseline, and the baseline says which of them could not be read. A BitLocker volume is refused by name. A volume whose $Bitmap cannot be read still opens, with its allocation unknown, and a $MFT, $Volume or root record that fails its update-sequence check is reported as damage."),
+                ntfs.row("scan", "Every cluster is read for FILE records, so deleted files, old copies of the MFT and files whose folders are gone are found. Resumable."),
                 capability("map", Supported, "Allocation comes from $Bitmap. Clusters holding FILE records are shown as directory structure. The first two clusters, the boot area, are not drawn. When $Bitmap cannot be read every cluster is drawn as allocation unknown, which is not free and not in use, and unexplained-space totals do not count it as free."),
-                capability("browse", Supported, "The folder tree is rebuilt from each record's parent reference. A folder whose own record was lost is listed unnamed."),
+                ntfs.row("browse", "The folder tree is rebuilt from each record's parent reference. A folder whose own record was lost is listed unnamed."),
                 capability("preview", Limited, "Resident, fragmented, sparse, deleted and NTFS-compressed (LZNT1) data is read. Encrypted (EFS) and attribute-list streams are listed but cannot be read, and say why. A stretch of a stream held in runs that cannot be read (a damaged or missing run, a run outside the volume, a failed read, a compression unit that does not decode) is marked: the text and byte previews show each of its bytes as ?, and name the range."),
                 capability("resume", Supported, "A paused or interrupted scan continues from its last saved cluster."),
                 capability("baseline", Supported, "The boot sector, its backup, $MFT, $Volume, the root record and $Bitmap are hashed and kept; clusters written since are reported."),
                 capability("file_tests", Limited, "Formats are walked through the bytes the driver reads. Streams that cannot be read are not tested."),
-                capability("rebuilds", Limited, "Disk Rebuilds can replace a file's clusters and folder links, and are read as clusters. The record, its names and its run list are never altered."),
-                capability("export", Limited, "Copies are hashed, never overwrite, and record complete or partial status. A stretch of a stream held in runs that cannot be read is written as zeros, so the file keeps its layout, and the copy is marked partial; the manifest names the unreadable byte ranges. A stream that cannot be read at all (encrypted, compressed in a way this does not decode, in other records, incomplete, or a record that changed) is reported failed, writes no file and is never filled with zeros."),
+                ntfs.row("rebuilds", "Disk Rebuilds can replace a file's clusters and folder links, and are read as clusters. The record, its names and its run list are never altered."),
+                ntfs.row("export", "Copies are hashed, never overwrite, and record complete or partial status. A stretch of a stream held in runs that cannot be read is written as zeros, so the file keeps its layout, and the copy is marked partial; the manifest names the unreadable byte ranges. A stream that cannot be read at all (encrypted, compressed in a way this does not decode, in other records, incomplete, or a record that changed) is reported failed, writes no file and is never filled with zeros."),
                 capability("mount_block", Limited, "Blocked by the volume UUID when macOS gives one, which it does for a real NTFS volume on a drive. When it gives none (a synthetic image, a disk image), the volume is blocked by where it is: the disk's identity (the device's own GUID, or for a disk with none a fingerprint of its first 4 KiB) with the partition's offset and length. So a disk with no GUID whose start is rewritten, or a partition that is moved or resized, is no longer recognised as blocked. macOS mounts NTFS read-only itself; only a third-party NTFS driver would write."),
                 capability("named_streams", Limited, "Alternate data streams are listed in the record details, not copied as separate files. Streams held in extension records are not followed."),
                 capability("hard_links", Supported, "A file with several names is listed under each, in the folder the name belongs to, with the file's size and bytes, and a copy holds it under every name. Each name is an entry of its own, told apart from the others by its place in the record's names, so a rescan does not duplicate it."),
@@ -274,7 +276,8 @@ impl FilesystemKind {
                 capability("encryption", Missing, "EFS-encrypted files are listed and marked unreadable. BitLocker volumes are refused."),
                 capability("journal", Missing, "$LogFile and $UsnJrnl are not interpreted, and nothing is replayed onto the volume."),
                 capability("large_volumes", Limited, "Volumes of up to 4,294,967,294 clusters (2^32 - 2), which is 16 TiB with 4 KiB clusters. Windows itself does not create or mount a volume with more, so this app refuses one at open, before it reads anything else."),
-            ],
+                ]
+            }
         }
     }
 }
