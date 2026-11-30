@@ -99,8 +99,8 @@ driver rewire. A failure must be explained and fixed, not blessed by recapturing
 post-rewire output. If an intentional behavior change later needs a new baseline,
 review its diff and provenance explicitly. To inspect an uncommitted capture,
 create an empty temporary directory and set `SALVAGE_PARITY_OUTPUT_DIR` when
-running the two `parity::` test modules. Outputs use create-new mode and cannot
-overwrite an existing reference.
+running `cargo test --locked -p captainsalvage --test main parity::`. Outputs use
+create-new mode and cannot overwrite an existing reference.
 
 The previously ignored `write_the_macos_visited_volume_for_window_tests` and
 `write_the_jigsaw_volume_for_window_tests` now run normally. Each writes to its

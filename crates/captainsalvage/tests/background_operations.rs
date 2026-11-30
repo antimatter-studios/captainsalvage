@@ -15,8 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-mod ntfs_support;
-use ntfs_support::*;
+use crate::ntfs_support::*;
 
 /// A source whose reads wait until the gate is open, and count the reads that are waiting.
 struct Gate {

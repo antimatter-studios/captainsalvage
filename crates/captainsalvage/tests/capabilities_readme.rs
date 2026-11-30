@@ -1,6 +1,6 @@
 //! The support table in the README is the table the app reports. It is written from
 //! `capabilities_markdown`, never by hand: when a note or a level changes, run
-//! `UPDATE_README_CAPABILITIES=1 cargo test -p captainsalvage --test capabilities_readme` and
+//! `UPDATE_README_CAPABILITIES=1 cargo test -p captainsalvage --test main capabilities_readme::` and
 //! commit the README.
 
 use captainsalvage::filesystem::{capabilities_markdown, FilesystemKind};
@@ -33,7 +33,7 @@ fn the_readme_support_table_is_the_one_the_app_reports() {
         return;
     }
     panic!(
-        "the README's support table differs from the app's. Run `UPDATE_README_CAPABILITIES=1 cargo test -p captainsalvage --test capabilities_readme` and commit the README.\n--- the app reports:\n{generated}"
+        "the README's support table differs from the app's. Run `UPDATE_README_CAPABILITIES=1 cargo test -p captainsalvage --test main capabilities_readme::` and commit the README.\n--- the app reports:\n{generated}"
     );
 }
 

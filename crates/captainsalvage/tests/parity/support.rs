@@ -74,22 +74,33 @@ pub fn record(name: &str, value: Value, reference: &str) {
     }
 }
 
-#[test]
-fn normalization_only_removes_documented_metadata_and_preserves_array_order() {
-    let value = serde_json::json!({
-        "z": [{"verdict": "partial", "modified": "fixture date", "id": 2, "path": "/visible"}, 1],
-        "startedAtMillis": 123,
-        "unknownFutureField": 7,
-        "a": {"confidence": 0.75, "resolvedAtMillis": 456}
-    });
-    assert_eq!(
-        serde_json::to_string(&canonical(value)).unwrap(),
-        r#"{"a":{"confidence":0.75},"unknownFutureField":7,"z":[{"id":2,"path":"volume:/visible","verdict":"partial"},1]}"#
-    );
+// Preserve the normalization tests registered by each original parity target.
+macro_rules! normalization_tests {
+    () => {
+        mod support {
+            use $crate::parity_support::canonical;
+
+            #[test]
+            fn normalization_only_removes_documented_metadata_and_preserves_array_order() {
+                let value = serde_json::json!({
+                    "z": [{"verdict": "partial", "modified": "fixture date", "id": 2, "path": "/visible"}, 1],
+                    "startedAtMillis": 123,
+                    "unknownFutureField": 7,
+                    "a": {"confidence": 0.75, "resolvedAtMillis": 456}
+                });
+                assert_eq!(
+                    serde_json::to_string(&canonical(value)).unwrap(),
+                    r#"{"a":{"confidence":0.75},"unknownFutureField":7,"z":[{"id":2,"path":"volume:/visible","verdict":"partial"},1]}"#
+                );
+            }
+
+            #[test]
+            #[should_panic(expected = "unexpected absolute path in parity output")]
+            fn an_unexpected_host_path_is_not_silently_normalized() {
+                canonical(serde_json::json!({"workspace": "/some/host/path"}));
+            }
+        }
+    };
 }
 
-#[test]
-#[should_panic(expected = "unexpected absolute path in parity output")]
-fn an_unexpected_host_path_is_not_silently_normalized() {
-    canonical(serde_json::json!({"workspace": "/some/host/path"}));
-}
+pub(crate) use normalization_tests;

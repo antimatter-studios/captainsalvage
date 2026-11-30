@@ -8,8 +8,8 @@ use fs_exfat::fixtures::build_volume;
 use fs_exfat::primitives::BootSector;
 use std::sync::Arc;
 
-mod fat_support;
-mod ntfs_support;
+use crate::fat_support;
+use crate::ntfs_support;
 
 fn offsets_of(image: Vec<u8>) -> (Volume, Vec<Option<u64>>) {
     let volume = Volume::open(Arc::new(MemorySource::new(image))).expect("opens");

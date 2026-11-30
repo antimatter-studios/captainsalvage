@@ -3585,7 +3585,7 @@ fn volume_macos_has_visited() -> Vec<u8> {
 }
 
 /// Writes the volume macOS has visited to `SALVAGE_MACOS_IMAGE`, for testing the window.
-/// Run with: SALVAGE_MACOS_IMAGE=/path/macos.img cargo test -p captainsalvage --test synthetic write_the_macos_visited
+/// Run with: SALVAGE_MACOS_IMAGE=/path/macos.img cargo test -p captainsalvage --test main synthetic::write_the_macos_visited
 #[test]
 fn write_the_macos_visited_volume_for_window_tests() {
     verify_window_fixture("macos", "SALVAGE_MACOS_IMAGE", volume_macos_has_visited());
@@ -5259,7 +5259,7 @@ fn a_disk_rebuild_rebuilds_a_tree_from_lost_pieces_without_touching_the_map() {
 }
 
 /// Writes the jigsaw volume to `SALVAGE_JIGSAW_IMAGE`, for testing the window against it.
-/// Run with: SALVAGE_JIGSAW_IMAGE=/path/jigsaw.img cargo test -p captainsalvage --test synthetic write_the_jigsaw
+/// Run with: SALVAGE_JIGSAW_IMAGE=/path/jigsaw.img cargo test -p captainsalvage --test main synthetic::write_the_jigsaw
 #[test]
 fn write_the_jigsaw_volume_for_window_tests() {
     verify_window_fixture("jigsaw", "SALVAGE_JIGSAW_IMAGE", build_jigsaw_volume());
@@ -5267,7 +5267,7 @@ fn write_the_jigsaw_volume_for_window_tests() {
 
 /// A volume with a live file that has no bytes, a deleted one, and a file with bytes, for the window
 /// test that exports the empty file. Run with:
-/// SALVAGE_EMPTY_IMAGE=/path/emptyfiles.img cargo test -p captainsalvage --test synthetic write_the_empty
+/// SALVAGE_EMPTY_IMAGE=/path/emptyfiles.img cargo test -p captainsalvage --test main synthetic::write_the_empty
 #[test]
 fn write_the_empty_files_volume_for_window_tests() {
     let mut builder = Builder::new();

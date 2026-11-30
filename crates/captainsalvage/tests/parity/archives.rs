@@ -1,7 +1,9 @@
 use super::*;
 use serde_json::{json, Value};
 
-mod support;
+use crate::parity_support;
+
+parity_support::normalization_tests!();
 
 fn capture(name: &str, data: &[u8]) -> Value {
     let read = reader(data);
@@ -18,7 +20,7 @@ fn capture(name: &str, data: &[u8]) -> Value {
             })
         })
         .collect::<Vec<_>>();
-    json!({"sourceSha256": support::sha256(data), "listing": listing, "checks": checks})
+    json!({"sourceSha256": parity_support::sha256(data), "listing": listing, "checks": checks})
 }
 
 #[test]
@@ -75,7 +77,7 @@ fn archive_outputs_match_the_pre_driver_reference() {
         "cut-short-tar".into(),
         capture("a.tar.gz", &packed[..packed.len() * 3 / 5]),
     );
-    support::record(
+    parity_support::record(
         "archives.json",
         json!({"cases": cases}),
         include_str!("reference/archives.json"),

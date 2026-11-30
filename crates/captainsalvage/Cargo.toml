@@ -4,6 +4,7 @@ version = "0.30.5"
 license = "MIT"
 edition = "2021"
 autobins = false
+autotests = false
 
 [lib]
 name = "captainsalvage"
@@ -66,6 +67,46 @@ test-hooks = []
 # reached: `chore test:windows-oracle` provides the Windows guest.
 windows-oracle = []
 
+[[test]]
+name = "main"
+
+# These suites set HOME for the whole process.
+[[test]]
+name = "catalog"
+
+[[test]]
+name = "catalog_fallback"
+
+[[test]]
+name = "health"
+
+[[test]]
+name = "hypotheses"
+
+[[test]]
+name = "mixed_filesystems"
+
+[[test]]
+name = "opening"
+
+[[test]]
+name = "stale"
+
+# These suites override the process-wide FAT adapter selection.
+[[test]]
+name = "fat_backends"
+
+[[test]]
+name = "fat_copies"
+
+[[test]]
+name = "generic_layers"
+
+# This suite inspects its own executable for test-hook strings.
+[[test]]
+name = "test_hooks"
+
+# The oracle targets are selected explicitly by their Linux VM and Windows tiers.
 [[test]]
 name = "ntfs_oracle"
 required-features = ["oracle"]

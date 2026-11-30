@@ -16,8 +16,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-mod ntfs_support;
-use ntfs_support::*;
+use crate::ntfs_support::*;
 
 /// Windows' FILETIME for 2026-03-01T12:00:00Z.
 const TIME: i64 = (1_772_366_400 + 11_644_473_600) * 10_000_000;
@@ -388,7 +387,7 @@ fn the_command_line_prints_the_same_interpretation_and_leaves_the_image_as_it_wa
 
 /// Writes the volume with the journal to the file named by `SALVAGE_NTFS_JOURNAL_IMAGE`, for the window test
 /// (`tests/window/ntfs_journal_test.py`). Run with:
-/// SALVAGE_NTFS_JOURNAL_IMAGE=$PWD/tests/window/ntfs-journal.img cargo test -p captainsalvage --test ntfs_journal write_the_ntfs_journal
+/// SALVAGE_NTFS_JOURNAL_IMAGE=$PWD/tests/window/ntfs-journal.img cargo test -p captainsalvage --test main ntfs_journal::write_the_ntfs_journal
 #[test]
 fn write_the_ntfs_journal_volume_for_window_tests() {
     let (image, usns) = with_journal();

@@ -190,12 +190,12 @@ Make the ones a test needs before running it:
 
 | Image | Made by |
 |---|---|
-| `jigsaw.img` | `SALVAGE_JIGSAW_IMAGE=$PWD/tests/window/jigsaw.img cargo test -p captainsalvage --test synthetic write_the_jigsaw` |
-| `emptyfiles.img` | `SALVAGE_EMPTY_IMAGE=$PWD/tests/window/emptyfiles.img cargo test -p captainsalvage --test synthetic write_the_empty` |
+| `jigsaw.img` | `SALVAGE_JIGSAW_IMAGE=$PWD/tests/window/jigsaw.img cargo test -p captainsalvage --test main synthetic::write_the_jigsaw` |
+| `emptyfiles.img` | `SALVAGE_EMPTY_IMAGE=$PWD/tests/window/emptyfiles.img cargo test -p captainsalvage --test main synthetic::write_the_empty` |
 | `fat.img` | `SALVAGE_FAT_IMAGE=$PWD/tests/window/fat.img cargo test -p captainsalvage --test fat_backends write_the_fat` |
-| `ntfs.img` | `SALVAGE_NTFS_IMAGE=$PWD/tests/window/ntfs.img cargo test -p captainsalvage --test ntfs write_the_ntfs` |
-| `ntfs-journal.img` | `SALVAGE_NTFS_JOURNAL_IMAGE=$PWD/tests/window/ntfs-journal.img cargo test -p captainsalvage --test ntfs_journal write_the_ntfs_journal` |
-| `macos.img` | `SALVAGE_MACOS_IMAGE=$PWD/tests/window/macos.img cargo test -p captainsalvage --test synthetic write_the_macos_visited` |
+| `ntfs.img` | `SALVAGE_NTFS_IMAGE=$PWD/tests/window/ntfs.img cargo test -p captainsalvage --test main ntfs::write_the_ntfs` |
+| `ntfs-journal.img` | `SALVAGE_NTFS_JOURNAL_IMAGE=$PWD/tests/window/ntfs-journal.img cargo test -p captainsalvage --test main ntfs_journal::write_the_ntfs_journal` |
+| `macos.img` | `SALVAGE_MACOS_IMAGE=$PWD/tests/window/macos.img cargo test -p captainsalvage --test main synthetic::write_the_macos_visited` |
 | `arctest.img` | `tests/window/make_arctest.sh` (archives) |
 | `filmtest.img` | `tests/window/make_filmtest.sh` (two 70 MB films) |
 
