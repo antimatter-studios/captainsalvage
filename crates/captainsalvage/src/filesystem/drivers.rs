@@ -21,8 +21,8 @@ use crate::source::BlockSource;
 use anyhow::{anyhow, bail, Result};
 use fs_core::layers::{
     Candidate, CandidateKind, CandidateState, Capabilities, Damage, Extent, ExtentWalk, FileAPI,
-    Geometry, Integrity, OpenVolume, Parent, PrimitiveAPI, Probe, Recognition, SalvageAdapter,
-    Structure, StructureRole, VolumeHealth, VolumeSupport,
+    Geometry, Integrity, MaterializeReport, OpenVolume, Parent, Plan, PrimitiveAPI, Probe,
+    Recognition, SalvageAdapter, Structure, StructureRole, VolumeHealth, VolumeSupport,
 };
 use fs_core::BlockRead;
 use serde::de::DeserializeOwned;
@@ -152,6 +152,8 @@ pub trait DriverAccess: Send + Sync {
     /// `length` bytes of what the walk rebuilds, from `start`, decoding what the driver stored compressed. A stretch whose
     /// source bytes cannot be read is zeros, and named.
     fn read(&self, walk: &ExtentWalk, start: u64, length: u64) -> Result<DriverRead>;
+    /// Write a plan in file order and report the provenance of the output.
+    fn materialize(&self, plan: &Plan, sink: &mut dyn std::io::Write) -> Result<MaterializeReport>;
 }
 
 fn record_of<D: Serialize>(id: u64, candidate: &Candidate<D>) -> Result<DriverRecord> {
@@ -330,6 +332,9 @@ where
                 .map(|range| Extent::new(range.offset - start, range.length))
                 .collect(),
         })
+    }
+    fn materialize(&self, plan: &Plan, sink: &mut dyn std::io::Write) -> Result<MaterializeReport> {
+        Ok(self.volume().salvage()?.materialize(plan, sink)?)
     }
 }
 

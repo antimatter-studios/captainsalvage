@@ -57,6 +57,20 @@ const COPY_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 /// read on a busy disk can take seconds, so this allows plenty of room.
 const COPY_STALE_MILLIS: u64 = 5 * 60 * 1000;
 
+/// Lets the driver's sequential writer use the copy's cancellation, hashing and progress updates.
+struct PlanCopySink<F>(F);
+
+impl<F: FnMut(&[u8]) -> std::io::Result<()>> Write for PlanCopySink<F> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        (self.0)(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CopyRequest {
@@ -1244,10 +1258,67 @@ impl Session {
                 self.update_copy(|status| status.bytes_done += chunk.len() as u64);
             }
         }
-        // A driver's candidate is read through the driver: what its walk rebuilds, decoded where the driver stored it
-        // compressed, in pieces. A stretch whose source bytes cannot be read is zeros in the copy and a range in the manifest,
-        // as for an NTFS stream; a stream the driver cannot read at all ends the copy there, partial.
-        if let Some(stream) = &driver {
+        // The rebuild changes where a file is placed. Its source is still the plan from the driver's walk.
+        let rebuild_plan = driver
+            .as_ref()
+            .filter(|stream| rebuilt.is_some() && stream.node.is_none() && stream.length != 0)
+            .map(|stream| stream.walk.plan())
+            // An old map or a damaged record can disagree with its walk. Keep its copy bounded by the recorded size.
+            .filter(|plan| plan.length().is_some_and(|length| length <= row.length));
+        if let (Some(plan), Some(layer)) = (rebuild_plan, self.volume.driver()) {
+            if self.should_stop() {
+                drop(file);
+                let _ = fs::remove_file(&temporary);
+                return Ok(None);
+            }
+            let mut stopped = false;
+            let result = layer.materialize(
+                &plan,
+                &mut PlanCopySink(|bytes: &[u8]| {
+                    if self.should_stop() {
+                        stopped = true;
+                        return Err(std::io::Error::other("the copy was stopped"));
+                    }
+                    self.require_disk().map_err(std::io::Error::other)?;
+                    file.write_all(bytes)?;
+                    hasher.update(bytes);
+                    written += bytes.len() as u64;
+                    self.update_copy(|status| status.bytes_done += bytes.len() as u64);
+                    Ok(())
+                }),
+            );
+            if stopped {
+                drop(file);
+                let _ = fs::remove_file(&temporary);
+                return Ok(None);
+            }
+            match result {
+                Ok(report) => {
+                    for range in report.unreadable() {
+                        let from = range.offset;
+                        let to = (from + range.length).min(valid);
+                        if from < to {
+                            unreadable += (to - from).div_ceil(cluster_size);
+                            push_range(&mut unreadable_ranges, from, to);
+                        }
+                    }
+                    if written < row.length {
+                        stream_error = Some("the stream ended early".into());
+                    }
+                }
+                Err(error)
+                    if matches!(
+                        error.downcast_ref::<fs_core::layers::SalvageError>(),
+                        Some(fs_core::layers::SalvageError::Sink(_))
+                    ) =>
+                {
+                    drop(file);
+                    let _ = fs::remove_file(&temporary);
+                    return Err(error);
+                }
+                Err(error) => stream_error = Some(format!("{error:#}")),
+            }
+        } else if let Some(stream) = &driver {
             while written < stream.length {
                 if self.should_stop() {
                     drop(file);

@@ -1,13 +1,13 @@
 //! A Disk Rebuild over a driver's volume (#290): a damaged SquashFS image whose directory table is lost leaves files with no
 //! name and no folder; the person gathers them in a folder of their own, names them, and copies the rebuilt tree out.
 use captainsalvage::disk_rebuild::Place;
-use captainsalvage::export::CopyRequest;
+use captainsalvage::export::{CopyRequest, ManifestRow, MANIFEST_NAME};
 use captainsalvage::scan::{run_scan, ScanOptions};
 use captainsalvage::session::Session;
-use captainsalvage::source::MemorySource;
+use captainsalvage::source::{BlockSource, MemorySource, ReadStats};
 use captainsalvage::workspace::Workspace;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 fn fixture() -> Vec<u8> {
@@ -28,6 +28,10 @@ fn without_its_directory_table() -> Vec<u8> {
 }
 
 fn scanned(label: &str, image: Vec<u8>) -> Arc<Session> {
+    scanned_source(label, Arc::new(MemorySource::new(image)))
+}
+
+fn scanned_source(label: &str, source: Arc<dyn BlockSource>) -> Arc<Session> {
     let path = std::env::temp_dir().join(format!(
         "captainsalvage-driver-rebuild-{}-{label}",
         std::process::id()
@@ -35,7 +39,7 @@ fn scanned(label: &str, image: Vec<u8>) -> Arc<Session> {
     let _ = std::fs::remove_dir_all(&path);
     let session = Session::with_source(
         Path::new("/test/squashfs-rebuild"),
-        Arc::new(MemorySource::new(image)),
+        source,
         Workspace::at(&path).unwrap(),
     )
     .unwrap();
@@ -61,17 +65,17 @@ fn big() -> Vec<u8> {
 }
 
 fn wait_for_copy(session: &Session, files: u64) {
-    wait_for_copy_with_failed(session, files, 0)
+    wait_for_copy_result(session, files, 0, 0)
 }
 
-fn wait_for_copy_with_failed(session: &Session, files: u64, failed: u64) {
+fn wait_for_copy_result(session: &Session, files: u64, failed: u64, partial: u64) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let status = session.copy_status().unwrap();
         if status.state == "finished" {
             assert_eq!(
                 (status.files_done, status.files_failed, status.files_partial),
-                (files, failed, 0),
+                (files, failed, partial),
                 "{status:?}"
             );
             return;
@@ -166,7 +170,7 @@ fn files_that_lost_their_names_and_folder_are_gathered_named_and_copied_out_at_t
         .unwrap();
     // The three files whose bytes the driver walks are copied. The link is read by its path through the driver's file layer,
     // and with the directory table lost that path leads nowhere: it fails, named, and is not written as zeros.
-    wait_for_copy_with_failed(&session, 3, 1);
+    wait_for_copy_result(&session, 3, 1, 0);
     let copied = |name: &str| {
         std::fs::read(destination.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
     };
@@ -228,6 +232,86 @@ fn a_folder_of_an_intact_image_is_placed_as_a_piece_and_copied_out_with_what_it_
         std::fs::read(destination.join("deep/big.bin")).unwrap(),
         big()
     );
+}
+
+struct OneUnreadableByte {
+    source: MemorySource,
+    offset: AtomicU64,
+}
+
+impl BlockSource for OneUnreadableByte {
+    fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> std::io::Result<()> {
+        let unreadable = self.offset.load(Ordering::Relaxed);
+        if (offset..offset + buffer.len() as u64).contains(&unreadable) {
+            return Err(std::io::Error::from_raw_os_error(libc::EIO));
+        }
+        self.source.read_exact_at(offset, buffer)
+    }
+
+    fn read_stats(&self) -> ReadStats {
+        self.source.read_stats()
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.source.byte_len()
+    }
+}
+
+#[test]
+fn a_plan_copy_marks_an_unreadable_fragment_and_keeps_the_file_length() {
+    use captainsalvage::browse::ByteRange;
+    use captainsalvage::map::EntrySource;
+
+    let source = Arc::new(OneUnreadableByte {
+        source: MemorySource::new(fixture()),
+        offset: AtomicU64::new(u64::MAX),
+    });
+    let session = scanned_source("partial-plan", source.clone());
+    let (rebuild, unreadable) = session
+        .with_database(|database| {
+            let page =
+                database.children(session.volume.geometry.root_cluster, 0, 100, true, 0.0)?;
+            let hello = page
+                .rows
+                .iter()
+                .find(|row| row.name == "hello.txt")
+                .unwrap();
+            let EntrySource::Driver(stream) = database.entry_source(&session.volume, hello)? else {
+                panic!("hello.txt should have a driver walk");
+            };
+            let rebuild = database.disk_rebuild_create("partial plan")?;
+            let root = database.disk_rebuild_folder(rebuild, "recovered", Place::default())?;
+            database.disk_rebuild_place_file(
+                rebuild,
+                hello.id.unwrap(),
+                Place {
+                    item: Some(root),
+                    head: None,
+                },
+            )?;
+            Ok((rebuild, stream.walk.extents[0].source.offset))
+        })
+        .unwrap();
+
+    source.offset.store(unreadable, Ordering::Relaxed);
+    let destination = session.workspace.dir().join("copy");
+    session
+        .copy_start(CopyRequest {
+            destination: destination.to_string_lossy().into_owned(),
+            disk_rebuild: Some(rebuild),
+            include_partial: true,
+            ..CopyRequest::default()
+        })
+        .unwrap();
+    wait_for_copy_result(&session, 1, 0, 1);
+    assert_eq!(
+        std::fs::read(destination.join("hello.txt")).unwrap(),
+        [0; 3]
+    );
+    let manifest = std::fs::read_to_string(destination.join(MANIFEST_NAME)).unwrap();
+    let row: ManifestRow = serde_json::from_str(manifest.trim()).unwrap();
+    assert_eq!(row.bytes_written, 3);
+    assert_eq!(row.unreadable_ranges, [ByteRange { start: 0, end: 3 }]);
 }
 
 #[test]

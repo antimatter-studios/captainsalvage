@@ -154,6 +154,13 @@ impl DriverAccess for Stand {
             unreadable: Vec::new(),
         })
     }
+    fn materialize(
+        &self,
+        _plan: &fs_core::layers::Plan,
+        _sink: &mut dyn std::io::Write,
+    ) -> anyhow::Result<fs_core::layers::MaterializeReport> {
+        anyhow::bail!("not asked")
+    }
 }
 
 #[test]
