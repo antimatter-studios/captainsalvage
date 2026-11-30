@@ -154,7 +154,7 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
     }
     for (path, file) in expected {
         if let Some((length, hash)) = file {
-            let bytes = std::fs::read(destination.join(&path)).unwrap();
+            let bytes = std::fs::read(destination.join("Volume root").join(&path)).unwrap();
             assert_eq!(bytes.len() as u64, length, "{path}");
             assert_eq!(sha(&bytes), hash, "{path}");
         }
