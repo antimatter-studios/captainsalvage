@@ -86,6 +86,8 @@ case "$project" in
           {data:{repository:{defaultBranchRef:{name:"trunk"},pullRequests:{totalCount:($prs|length),nodes:$prs}}}}' ;;
     error) printf '%s\n' '{"data":{"repository":null},"errors":[{"message":"test permission error"}]}' ;;
     held|conflict|healthy)
+        # Repositories other than Captain Salvage are asked for their issues even while a PR is open.
+        case "$5" in *'issues(states: OPEN'*) printf '%s\n' '{"data":{"repository":{"issues":{"nodes":[]}}}}'; exit ;; esac
         status=CONFLICTING
         label='[]'
         case "$project" in
@@ -171,19 +173,19 @@ test "$status" = 1
 test "$(wc -l < "$sandbox/selections" | tr -d ' ')" = 2
 check 'fixture account warning' "$sandbox/live"
 check 'worker exited within 1s' "$sandbox/live"
-check 'worker started — issue #2, codex-work' "$sandbox/live"
+check 'worker started — issue #2, try 1 of 5, codex-work' "$sandbox/live"
 check '1 worker(s) started, 2 dispatch(es) failed, 2 skipped' "$sandbox/live"
 check 'branch repair into stack-base' "$sandbox/conflict.prompt"
 check 'fast-forward it' "$sandbox/conflict.prompt"
 check 'Being behind the base is not a blocker' "$sandbox/conflict.prompt"
 check 'explicit verified remote SHA' "$sandbox/conflict.prompt"
 check 'existing branch explicitly linked to this issue' "$sandbox/issue.prompt"
-check 'Only when that count is 0, open a non-draft pull request' "$sandbox/issue.prompt"
+check "Open a non-draft pull request on top of the repository's one stack" "$sandbox/issue.prompt"
 
 (
     flock -n 9
     /bin/bash "$REPO/scripts/pipeline-monitor" > "$sandbox/locked" 2>&1
-) 9>"$PIPELINE_MONITOR_STATE/sweep.lock"
+) 9>"$PIPELINE_MONITOR_STATE/sweep.all.lock"
 check 'another sweep holds the dispatch lock' "$sandbox/locked"
 
 run="$(sed -n '2p' "$PIPELINE_MONITOR_STATE/issue.pid")"
@@ -220,16 +222,16 @@ test "$(wc -l < "$sandbox/selections" | tr -d ' ')" = 2
 printf '%s\n' 'ok — completed results are collected once without a GitHub lookup'
 
 export MONITOR_MERGE_SCENARIOS=1
-/bin/bash "$REPO/scripts/pipeline-monitor" --dry-run > "$sandbox/merge-dry" 2>&1
+/bin/bash "$REPO/scripts/pipeline-monitor" --mode merge --dry-run > "$sandbox/merge-dry" 2>&1
 test ! -e "$sandbox/mutations"
 check 'would queue PR #7' "$sandbox/merge-dry"
 check 'would squash-merge PR #7' "$sandbox/merge-dry"
-check '2 already queued or on auto-merge' "$sandbox/merge-dry"
+check '2 queued or on auto-merge' "$sandbox/merge-dry"
 check 'waiting on Captain Salvage release line' "$sandbox/merge-dry"
 test "$(grep -c 'would .* PR #' "$sandbox/merge-dry")" = 3
 
 status=0
-/bin/bash "$REPO/scripts/pipeline-monitor" > "$sandbox/merge-live" 2>&1 || status=$?
+/bin/bash "$REPO/scripts/pipeline-monitor" --mode merge > "$sandbox/merge-live" 2>&1 || status=$?
 test "$status" = 1
 check 'queued — PR #7' "$sandbox/merge-live"
 check 'merge failed — could not squash-merge PR #7 (fixture/pr/7): head changed (HTTP 409)' "$sandbox/merge-live"
