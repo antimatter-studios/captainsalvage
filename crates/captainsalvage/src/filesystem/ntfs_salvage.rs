@@ -11,6 +11,7 @@
 //! byte `5 * cluster size` of the volume. The map's first two clusters hold the boot sector
 //! and boot code, which are structures, not data, and are covered by the saved copy.
 
+use super::generic::GenericVolume;
 use super::{
     FilesystemDetails, NtfsRun, RecordEntry, SalvageEntry, VolumeGeometry, STORAGE_ATTRIBUTE_LIST,
     STORAGE_COMPRESSED, STORAGE_COMPRESSION_UNSUPPORTED, STORAGE_DAMAGED, STORAGE_ENCRYPTED,
@@ -20,9 +21,11 @@ use crate::changes::{StructureCopy, Unread};
 use crate::ranges::RangeList;
 use crate::source::BlockSource;
 use anyhow::{anyhow, bail, ensure, Context, Result};
+use fs_core::layers::VolumeAPI;
 use fs_core::BlockRead;
 use fs_ntfs::attr_io::attr_flags;
 use fs_ntfs::data_runs::DataRun;
+use fs_ntfs::layers::NtfsVolume as LayeredNtfsVolume;
 use fs_ntfs::mft_io::{parse_boot_sector, BootParams};
 use fs_ntfs::primitives::{
     inspect_file_record, AttributeEvidence, AttributeValue, FileNameEvidence, MftMap,
@@ -312,21 +315,26 @@ pub fn read_structures(source: &dyn BlockSource) -> Result<StructureCopy> {
         .context("reading the NTFS boot sector")?;
     let boot = parse_main(&main)?;
     let geometry = geometry_of(&boot)?;
-    let device = SourceDevice::new(source, geometry.volume_size);
-    let volume = NtfsVolume::open_for_salvage(device)
-        .map_err(|error| anyhow!("opening the NTFS volume for salvage: {error}"))?;
-
+    let length = geometry
+        .volume_size
+        .saturating_add(geometry.bytes_per_sector);
+    let device = SourceDevice::new(source, source.byte_len().unwrap_or(length).min(length));
+    let layered = GenericVolume::<LayeredNtfsVolume<_>>::open_for_salvage(device)
+        .context("opening the NTFS volume for salvage")?;
+    let volume = layered.volume();
     let mut backup = vec![0; 512];
-    if source
-        .read_exact_at(geometry.volume_size, &mut backup)
+    if volume
+        .read_volume_bytes(geometry.volume_size, &mut backup)
         .is_err()
     {
         backup.clear();
     }
 
+    // The saved baseline contains specific MFT records and the allocation bitmap.
+    let volume = volume.volume();
     let mut root = Vec::new();
     for number in SAVED_RECORDS {
-        let record = record_of(&volume, number)?;
+        let record = record_of(volume, number)?;
         ensure!(
             record.raw.len() as u64 == geometry.record_size,
             "MFT record {number} has an unexpected length"
@@ -336,7 +344,7 @@ pub fn read_structures(source: &dyn BlockSource) -> Result<StructureCopy> {
 
     // A volume whose `$Bitmap` cannot be read is still opened: the files are found and read through `$MFT`,
     // and only the knowledge of which clusters are free is lost. The copy says so, and holds no bitmap.
-    let (bitmap, unread) = match read_bitmap(&volume, &geometry) {
+    let (bitmap, unread) = match read_bitmap(volume, &geometry) {
         Ok(bitmap) => (bitmap, Vec::new()),
         Err(error) => (
             Vec::new(),
