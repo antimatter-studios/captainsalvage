@@ -204,6 +204,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake2b_simd"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3560a7b1951efe814fcd721938313adc56753ca39f4b23847d7e9a2402f5dbff"
+dependencies = [
+ "arrayvec",
+ "constant_time_eq 0.4.2",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -378,6 +388,7 @@ dependencies = [
  "rars",
  "rhai",
  "rusqlite",
+ "rust-fs-btrfs",
  "rust-fs-core",
  "rust-fs-erofs",
  "rust-fs-exfat",
@@ -587,6 +598,12 @@ dependencies = [
  "once_cell",
  "tiny-keccak",
 ]
+
+[[package]]
+name = "constant_time_eq"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "constant_time_eq"
@@ -3239,6 +3256,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-fs-btrfs"
+version = "0.11.0"
+source = "git+https://github.com/antimatter-studios/rust-fs-btrfs?rev=f4b086061d888b53ed995af113696562327cf433#f4b086061d888b53ed995af113696562327cf433"
+dependencies = [
+ "blake2b_simd",
+ "crc32c",
+ "miniz_oxide 0.9.1",
+ "rust-fs-core",
+ "rust-lzo1x",
+ "ruzstd 0.9.1",
+ "serde",
+ "sha2 0.10.9",
+ "twox-hash",
+]
+
+[[package]]
 name = "rust-fs-core"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5415,7 +5448,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f17fbc870bfac28c6228aed7d6e6df352e26bf7015c4313727e16a7a01ce5e"
 dependencies = [
  "aes",
- "constant_time_eq",
+ "constant_time_eq 0.6.1",
  "crc32fast",
  "deflate64",
  "flate2",

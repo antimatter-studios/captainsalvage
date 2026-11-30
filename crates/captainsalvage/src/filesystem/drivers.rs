@@ -38,7 +38,7 @@ pub struct RegisteredDriver {
     pub kind: FilesystemKind,
     /// The name the driver gives its format (`VolumeAPI::format`).
     pub format: &'static str,
-    /// Bytes every volume of the format has, as `(offset, bytes)` in its first 2048: enough to tell it from the others
+    /// Bytes every volume of the format has, as `(offset, bytes)` near the start: enough to tell it from the others
     /// without opening it. The driver's own `probe` then says whether it is intact.
     pub magic: &'static [(usize, &'static [u8])],
     pub probe: fn(&dyn BlockRead) -> Result<Probe>,
@@ -444,12 +444,28 @@ const XFS: RegisteredDriver = RegisteredDriver::layered::<fs_xfs::layers::XfsVol
     2,
 );
 
+/// Btrfs's primary superblock starts at 64 KiB.
+const BTRFS: RegisteredDriver =
+    RegisteredDriver::layered::<fs_btrfs::layers::BtrfsVolume<Arc<dyn BlockRead>>>(
+        FilesystemKind::Btrfs,
+        "btrfs",
+        &[(64 * 1024 + 0x40, b"_BHRfS_M")],
+        || {
+            fs_btrfs::layers::BtrfsAdapter::for_source(&Prefix {
+                bytes: Vec::new(),
+                size: 0,
+            })
+            .capabilities()
+        },
+        2,
+    );
+
 /// Every driver the engine reads through the layers.
 pub fn registry() -> &'static [RegisteredDriver] {
-    &[SQUASHFS, EXT4, EROFS, XFS]
+    &[SQUASHFS, EXT4, EROFS, XFS, BTRFS]
 }
 
-/// The driver whose volumes begin with these bytes (the first 2048 of a source, or what a saved copy holds of them).
+/// The driver whose volumes begin with these bytes (a prefix of a source, or what a saved copy holds of them).
 pub fn recognise(head: &[u8]) -> Option<&'static RegisteredDriver> {
     // A boot sector that names another filesystem is that filesystem's, whatever lies at the offsets a driver tests.
     if matches!(head.get(3..11), Some(b"EXFAT   " | b"NTFS    ")) {
@@ -873,7 +889,7 @@ pub fn entries_in_cluster(
         entries.push(SalvageEntry {
             offset: (record.location.offset - start) as usize,
             name: record.name.clone().unwrap_or_default(),
-            in_use: record.state != CandidateState::Deleted,
+            in_use: record.state == CandidateState::Live,
             checksum_ok: record.integrity != Integrity::Failed,
             attributes: 0,
             is_dir,

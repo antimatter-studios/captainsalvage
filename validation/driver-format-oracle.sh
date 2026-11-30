@@ -11,17 +11,28 @@ image="$work/volume.img"
 trap 'if mountpoint -q "$mountpoint"; then umount "$mountpoint"; fi; rm -rf "$work"' EXIT
 modprobe loop || true
 truncate -s 320M "$image"
+populate() {
+    local tree="$1"
+    mkdir -p "$tree/manual"
+    printf 'a note from the Linux writer\n' > "$tree/root.txt"
+    seq 10000 > "$tree/manual/pages.txt"
+    truncate -s 65536 "$tree/manual/sparse.bin"
+    printf 'after the hole\n' | dd of="$tree/manual/sparse.bin" bs=1 seek=64000 conv=notrunc status=none
+}
+
 case "$format" in
-    xfs) mkfs.xfs -f "$image" ;;
+    xfs)
+        mkfs.xfs -f "$image"
+        mount -t xfs -o loop "$image" "$mountpoint"
+        populate "$mountpoint"
+        umount "$mountpoint"
+        ;;
+    btrfs)
+        populate "$work/tree"
+        mkfs.btrfs -f --rootdir "$work/tree" "$image"
+        ;;
     *) echo "unknown oracle filesystem: $format" >&2; exit 2 ;;
 esac
-mount -t "$format" -o loop "$image" "$mountpoint"
-mkdir "$mountpoint/manual"
-printf 'a note from the Linux writer\n' > "$mountpoint/root.txt"
-seq 10000 > "$mountpoint/manual/pages.txt"
-truncate -s 65536 "$mountpoint/manual/sparse.bin"
-printf 'after the hole\n' | dd of="$mountpoint/manual/sparse.bin" bs=1 seek=64000 conv=notrunc status=none
-umount "$mountpoint"
 mount -t "$format" -o loop,ro "$image" "$mountpoint"
 (
     cd "$mountpoint"
