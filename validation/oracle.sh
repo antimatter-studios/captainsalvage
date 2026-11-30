@@ -41,7 +41,7 @@ modprobe loop || true
 
 {
     echo "kernel $(uname -r)"
-    ntfsfix --version 2>&1 | head -1
+    ntfsfix --version 2>&1 | sed -n "1p"
     dpkg-query -W -f='${Package} ${Version}\n' ntfs-3g
 } >"$out/tools.txt"
 

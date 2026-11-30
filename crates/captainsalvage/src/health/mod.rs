@@ -1015,6 +1015,10 @@ impl GuardedSource {
 }
 
 impl BlockSource for GuardedSource {
+    fn byte_len(&self) -> Option<u64> {
+        self.health.device().byte_len()
+    }
+
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
         self.health.read(offset, buffer, false, false).0
     }

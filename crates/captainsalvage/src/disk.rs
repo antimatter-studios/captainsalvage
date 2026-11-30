@@ -30,6 +30,10 @@ struct DiskFile {
 }
 
 impl BlockSource for DiskFile {
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.size)
+    }
+
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
         if self.is_gone() {
             return Err(io::Error::from_raw_os_error(libc::ENXIO));
@@ -164,6 +168,12 @@ impl RegionSource {
 }
 
 impl BlockSource for RegionSource {
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.source.byte_len().map_or(self.length, |disk_length| {
+            self.length.min(disk_length.saturating_sub(self.start))
+        }))
+    }
+
     fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
         let end = offset
             .checked_add(buffer.len() as u64)
