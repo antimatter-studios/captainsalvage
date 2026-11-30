@@ -442,6 +442,40 @@ fn what_the_app_copies_is_what_the_oracles_read() {
     );
 }
 
+fn layered_fragmented_file(image: Vec<u8>, location: fs_core::layers::Extent) -> (u64, String) {
+    use captainsalvage::filesystem::drivers::DriverAccess;
+    use captainsalvage::filesystem::generic::GenericVolume;
+    use fs_core::layers::CandidateKind;
+    use fs_ntfs::layers::NtfsVolume;
+    use std::ops::ControlFlow;
+
+    let volume =
+        GenericVolume::<NtfsVolume<Image>>::open_for_salvage(Image(Arc::new(Mutex::new(image))))
+            .unwrap();
+    let driver: &dyn DriverAccess = &volume;
+    let mut candidate = None;
+    driver
+        .find(location, &mut |record| {
+            if record.location == location {
+                candidate = Some(record);
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        })
+        .unwrap();
+    let candidate = candidate.expect("the layered scan finds the fragmented file's MFT record");
+    assert_eq!(candidate.kind, CandidateKind::File);
+    assert_eq!(candidate.name.as_deref(), Some("fragmented.bin"));
+    let size = candidate.size.unwrap();
+    let walk = driver.walk(&candidate).unwrap();
+    assert!(walk.extents.len() >= 2, "{walk:?}");
+    let read = driver.read(&walk, 0, size).unwrap();
+    assert_eq!(read.data.len() as u64, size);
+    assert!(read.unreadable.is_empty());
+    (size, sha(&read.data))
+}
+
 fn mkntfs_matches(name: &str) {
     let out = oracle_output();
     let image = out.join(format!("{name}.img"));
@@ -450,7 +484,8 @@ fn mkntfs_matches(name: &str) {
         oracle.files.len() > 150,
         "{name}: the oracle's own image is too small"
     );
-    let before = sha(&std::fs::read(&image).unwrap());
+    let bytes = std::fs::read(&image).unwrap();
+    let before = sha(&bytes);
     let session = scanned(&image, name);
     let app = app_tree(&session);
     let found = differences(&oracle, &app);
@@ -471,6 +506,19 @@ fn mkntfs_matches(name: &str) {
         })
         .unwrap();
     assert!(runs.len() >= 2, "{name}: fragmented.bin has {runs:?}");
+    let cluster = fragmented["sourceCluster"].as_u64().unwrap() as u32;
+    let offset = captainsalvage::filesystem::record_offset(
+        fragmented["sourceOffset"].as_u64().unwrap() as u32,
+    );
+    let location = fs_core::layers::Extent::new(
+        session.volume.cluster_offset(cluster) + u64::from(offset),
+        session.volume.geometry.record_size,
+    );
+    assert_eq!(
+        &layered_fragmented_file(bytes, location),
+        oracle.files.get("fragmented.bin").unwrap(),
+        "{name}: the layered walk disagrees with the kernel"
+    );
     // Files the oracle's writer deleted are still found, and read as they were while nothing is
     // written over them.
     let deleted = std::fs::read_to_string(out.join(format!("{name}.deleted.tsv"))).unwrap();

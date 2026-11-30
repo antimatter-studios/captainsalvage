@@ -76,6 +76,38 @@ fn volume() -> Vec<u8> {
     builder.image
 }
 
+#[test]
+fn a_bad_primary_boot_checksum_is_reported_and_the_file_is_still_listed() {
+    let mut image = volume();
+    let boot = BootSector::parse(&image).unwrap();
+    image[11 * boot.bytes_per_sector() as usize] ^= 1;
+    let path = std::env::temp_dir().join(format!(
+        "captainsalvage-exfat-boot-check-{}",
+        std::process::id()
+    ));
+    let session = Session::with_source(
+        Path::new("/test/exfat-bad-boot-checksum"),
+        Arc::new(MemorySource::new(image)),
+        Workspace::at(&path).unwrap(),
+    )
+    .unwrap();
+    let check = session.volume.boot_check.as_ref().unwrap();
+    assert_ne!(check.main_stored, check.main_computed);
+    assert_eq!(check.backup_stored, check.backup_computed);
+    run_scan(
+        &session.volume,
+        &session.workspace,
+        ScanOptions { chunk_clusters: 16 },
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let root = session
+        .with_database(|db| db.children(session.volume.geometry.root_cluster, 0, 100, true, 0.0))
+        .unwrap();
+    assert!(root.rows.iter().any(|row| row.name == NAME));
+}
+
 /// The bytes the file holds on disk: noise, cluster after cluster.
 fn on_disk() -> Vec<u8> {
     (0..3).flat_map(|n| noise(FIRST + n, CLUSTER)).collect()
