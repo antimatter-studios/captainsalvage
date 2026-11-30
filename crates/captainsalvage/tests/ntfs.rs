@@ -19,8 +19,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-mod ntfs_support;
-use ntfs_support::*;
+use crate::ntfs_support::*;
 
 #[test]
 fn an_ntfs_volume_opens_with_its_own_geometry_and_typed_details() {
@@ -1632,7 +1631,7 @@ fn an_export_of_an_empty_file_or_a_folder_with_one_makes_the_empty_file() {
 
 /// Writes a synthetic NTFS volume to `SALVAGE_NTFS_IMAGE`, for driving the window against it
 /// (`tests/window/ntfs_flow_test.py`): folders, a picture, a fragmented file and a deleted one.
-/// Run with: SALVAGE_NTFS_IMAGE=/path/ntfs.img cargo test -p captainsalvage --test ntfs write_the_ntfs
+/// Run with: SALVAGE_NTFS_IMAGE=/path/ntfs.img cargo test -p captainsalvage --test main ntfs::write_the_ntfs
 #[test]
 fn write_the_ntfs_volume_for_window_tests() {
     let fixture = fixture();

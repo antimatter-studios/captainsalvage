@@ -1,7 +1,9 @@
 use super::*;
 use serde_json::Value;
 
-mod support;
+use crate::parity_support;
+
+parity_support::normalization_tests!();
 
 fn mcp(engine: &Engine, tool: &str, arguments: Value) -> Value {
     let mut reply = handle_message(
@@ -15,7 +17,8 @@ fn mcp(engine: &Engine, tool: &str, arguments: Value) -> Value {
     for content in reply["result"]["content"].as_array_mut().expect("content") {
         if let Some(text) = content["text"].as_str() {
             if let Ok(value) = serde_json::from_str::<Value>(text) {
-                content["text"] = json!(serde_json::to_string(&support::canonical(value)).unwrap());
+                content["text"] =
+                    json!(serde_json::to_string(&parity_support::canonical(value)).unwrap());
             }
         }
     }
@@ -23,7 +26,7 @@ fn mcp(engine: &Engine, tool: &str, arguments: Value) -> Value {
 }
 
 fn capture(label: &str, image: Vec<u8>, resume: bool) -> Value {
-    let source_sha256 = support::sha256(&image);
+    let source_sha256 = parity_support::sha256(&image);
     let (workspace, dir) = temp_workspace(&format!("parity-{label}"));
     let session = Session::with_source(
         Path::new("/test/image"),
@@ -89,7 +92,7 @@ fn capture(label: &str, image: Vec<u8>, resume: bool) -> Value {
             } else {
                 Vec::new()
             };
-            json!({"detail": detail, "readBytes": bytes.len(), "sha256": support::sha256(&bytes)})
+            json!({"detail": detail, "readBytes": bytes.len(), "sha256": parity_support::sha256(&bytes)})
         })
         .collect::<Vec<_>>();
     let mut tools = serde_json::Map::new();
@@ -210,7 +213,7 @@ fn boot_sector_outputs_match_the_pre_driver_reference() {
             .expect("main accepts raw geometry and a damaged boot trailer");
         cases.insert(name.into(), json!({"boot": boot}));
     }
-    support::record(
+    parity_support::record(
         "boot-sectors.json",
         json!(cases),
         include_str!("reference/boot-sectors.json"),
@@ -229,8 +232,8 @@ fn synthetic_outputs_match_the_pre_driver_reference() {
         fixtures.insert(name.into(), capture(name, image, false));
     }
     assert_eq!(
-        support::canonical(capture("resumed", build_volume(), true)),
-        support::canonical(fixtures["damage"].clone()),
+        parity_support::canonical(capture("resumed", build_volume(), true)),
+        parity_support::canonical(fixtures["damage"].clone()),
         "a resumed scan must have the same complete parity output"
     );
     let (engine, _session, dir) = engine_with_volume("parity-preview");
@@ -255,7 +258,7 @@ fn synthetic_outputs_match_the_pre_driver_reference() {
     zip[40] ^= 1;
     let damaged_zip_walk = captainsalvage::verify::verify_zip(&zip);
     std::fs::remove_dir_all(dir).expect("remove preview workspace");
-    support::record(
+    parity_support::record(
         "synthetic.json",
         json!({"fixtures": fixtures, "previews": previews, "zip": {"listing": archive, "check": zip_check, "walk": zip_walk, "damagedWalk": damaged_zip_walk}}),
         include_str!("reference/synthetic.json"),

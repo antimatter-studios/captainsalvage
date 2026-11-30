@@ -16,8 +16,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-mod fat_support;
-mod ntfs_support;
+use crate::fat_support;
+use crate::ntfs_support;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 

@@ -13,7 +13,7 @@ trap 'rm -rf "$actual"' EXIT
 
 cd "$root"
 SALVAGE_PARITY_OUTPUT_DIR="$actual" cargo test --locked -p captainsalvage \
-    --test synthetic --test archives parity:: -- --test-threads=1
+    --test main parity:: -- --test-threads=1
 
 different=0
 for name in synthetic.json archives.json boot-sectors.json; do

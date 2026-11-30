@@ -13,8 +13,7 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-mod ntfs_support;
-use ntfs_support::{pattern, Image};
+use crate::ntfs_support::{pattern, Image};
 
 fn disk(data: Vec<u8>) -> RawDisk {
     let length = data.len() as u64;

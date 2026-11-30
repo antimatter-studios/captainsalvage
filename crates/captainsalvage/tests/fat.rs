@@ -10,8 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-mod fat_support;
-use fat_support::*;
+use crate::fat_support::*;
 
 fn workspace(label: &str) -> Workspace {
     let path =
