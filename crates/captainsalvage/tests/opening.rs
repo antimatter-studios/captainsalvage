@@ -10,21 +10,45 @@ use captainsalvage::session::Session;
 use fs_exfat::fixtures::{self, Builder};
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::sync::OnceLock;
 
-fn home() -> &'static PathBuf {
-    static HOME: OnceLock<PathBuf> = OnceLock::new();
-    HOME.get_or_init(|| {
-        let path = std::env::temp_dir().join(format!(
-            "captainsalvage-opening-home-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        std::env::set_var("HOME", &path);
-        path
-    })
+const OPENING_TEST_CASE: &str = "CAPTAINSALVAGE_OPENING_TEST_CASE";
+
+struct TestHome(PathBuf);
+
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Run each case in a process with its own workspace. The engine resolves
+/// HOME process-wide, and independently opened sessions share that catalog.
+fn run_case_in_child() -> bool {
+    let thread = std::thread::current();
+    let test = thread.name().expect("opening test has a name");
+    if std::env::var(OPENING_TEST_CASE).as_deref() == Ok(test) {
+        return false;
+    }
+
+    let workspace = TestHome(std::env::temp_dir().join(format!(
+        "captainsalvage-opening-home-{}-{test}",
+        std::process::id()
+    )));
+    std::fs::create_dir(&workspace.0).unwrap();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(OPENING_TEST_CASE, test)
+        .env("HOME", &workspace.0)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(
+        status.success(),
+        "{test} failed in its isolated process: {status}"
+    );
+    true
 }
 
 fn noise(length: usize, seed: u64) -> Vec<u8> {
@@ -97,7 +121,6 @@ struct ImageFile(PathBuf);
 
 impl ImageFile {
     fn new(label: &str, data: &[u8]) -> Self {
-        home();
         let path = std::env::temp_dir().join(format!(
             "captainsalvage-opening-{}-{label}.img",
             std::process::id()
@@ -141,6 +164,9 @@ fn stored_nodes(session: &Session) -> usize {
 
 #[test]
 fn opening_a_partition_applies_the_detected_filesystem_and_starts_no_scan() {
+    if run_case_in_child() {
+        return;
+    }
     let image = ImageFile::new("partition", &exfat(1));
     let engine = Engine::default();
     let first = call(&engine, "open_source", json!({"path": image.0}));
@@ -184,6 +210,9 @@ fn opening_a_partition_applies_the_detected_filesystem_and_starts_no_scan() {
 
 #[test]
 fn switching_the_interpretation_keeps_the_old_scan_and_switching_back_scans_nothing() {
+    if run_case_in_child() {
+        return;
+    }
     // An exFAT volume at the start, and a FAT16 volume after it that a person saved as a hypothesis.
     let mut data = exfat(2);
     let fat_start = data.len() as u64;
@@ -280,6 +309,9 @@ fn switching_the_interpretation_keeps_the_old_scan_and_switching_back_scans_noth
 
 #[test]
 fn a_rescan_is_a_new_scan_and_keeps_the_old_one() {
+    if run_case_in_child() {
+        return;
+    }
     let image = ImageFile::new("rescan", &exfat(3));
     let engine = Engine::default();
     let first = call(&engine, "open_source", json!({"path": image.0}));
@@ -301,6 +333,9 @@ fn a_rescan_is_a_new_scan_and_keeps_the_old_one() {
 
 #[test]
 fn a_whole_disk_opens_as_raw_bytes_and_each_extent_opens_as_a_source_of_its_own() {
+    if run_case_in_child() {
+        return;
+    }
     let volume = exfat(4);
     let (data, start) = disk_with(&volume, 40);
     let image = ImageFile::new("whole", &data);
@@ -352,6 +387,9 @@ fn a_whole_disk_opens_as_raw_bytes_and_each_extent_opens_as_a_source_of_its_own(
 
 #[test]
 fn a_partition_opened_alone_and_its_extent_seen_from_the_disk_share_one_interpretation() {
+    if run_case_in_child() {
+        return;
+    }
     let volume = exfat(5);
     let (data, start) = disk_with(&volume, 50);
     let disk_image = ImageFile::new("link-disk", &data);
@@ -374,7 +412,11 @@ fn a_partition_opened_alone_and_its_extent_seen_from_the_disk_share_one_interpre
         json!({"diskId": disk, "extent": {"start": start, "length": volume.len()}}),
     );
     assert_eq!(from_disk["source"]["id"], alone["source"]["id"]);
-    assert_eq!(from_disk["scan"]["id"], alone["scan"]["id"]);
+    assert_eq!(
+        from_disk["scan"]["id"], alone["scan"]["id"],
+        "source opening reported {:?}",
+        from_disk["openError"]
+    );
     assert_eq!(from_disk["created"], false);
     assert_eq!(stored_nodes(&engine.session().unwrap()), nodes);
     assert_eq!(from_disk["parents"][0]["start"], start);
@@ -399,6 +441,9 @@ fn a_partition_opened_alone_and_its_extent_seen_from_the_disk_share_one_interpre
 
 #[test]
 fn an_extent_scanned_from_the_disk_is_found_by_the_partition_opened_alone() {
+    if run_case_in_child() {
+        return;
+    }
     let volume = exfat(6);
     let (data, start) = disk_with(&volume, 60);
     let disk_image = ImageFile::new("link2-disk", &data);
@@ -443,6 +488,9 @@ fn clone_changed_at(data: Vec<u8>, fingerprint: &Value, markers: &[usize]) -> Ve
 
 #[test]
 fn a_probable_match_is_listed_and_never_applied_without_the_persons_say() {
+    if run_case_in_child() {
+        return;
+    }
     let original = exfat(7);
     let image = ImageFile::new("probable", &original);
     let engine = Engine::default();
@@ -456,7 +504,7 @@ fn a_probable_match_is_listed_and_never_applied_without_the_persons_say() {
         "probable-changed",
         &clone_changed_at(original.clone(), &first["fingerprint"], &[3, 4, 5]),
     );
-    // Other tests share the catalog, so only sources last seen at this path count.
+    // Count sources last seen at the candidate path.
     let here = |path: &std::path::Path| {
         Catalog::for_user()
             .unwrap()
@@ -512,6 +560,9 @@ fn a_probable_match_is_listed_and_never_applied_without_the_persons_say() {
 
 #[test]
 fn weak_matches_are_not_applied_and_the_person_is_asked() {
+    if run_case_in_child() {
+        return;
+    }
     let original = exfat(8);
     let image = ImageFile::new("weak", &original);
     let engine = Engine::default();
@@ -558,6 +609,9 @@ fn weak_matches_are_not_applied_and_the_person_is_asked() {
 
 #[test]
 fn the_command_line_opens_through_the_same_door() {
+    if run_case_in_child() {
+        return;
+    }
     let volume = exfat(9);
     let (data, start) = disk_with(&volume, 90);
     let whole = ImageFile::new("cli-whole", &data);
@@ -619,6 +673,9 @@ fn small_volume(seed: u32) -> Vec<u8> {
 
 #[test]
 fn an_image_of_a_small_volume_opens_its_filesystem_straight_away() {
+    if run_case_in_child() {
+        return;
+    }
     let image = ImageFile::new("small-volume", &small_volume(10));
     let engine = Engine::default();
     let disk = call(&engine, "open_raw_disk", json!({"path": image.0}));
