@@ -11,10 +11,10 @@ disk (an MBR, one exFAT partition from 1 MiB) and checks that:
 - the saved scans list names its scan and lets the person name it;
 - the same partition opened alone, from a file holding only its bytes, is the same source and the
   same scan, with the results already there;
-- after a "mount" overwrites some of that partition's markers, reopening it asks first (a probable
-  match), applies the stored scan only once the person says they read what changed, marks the
-  entries that may be out of date, scans nothing until asked, and then Rescan changed regions reads
-  the marked area again, clears the marks and makes the next open an exact match.
+- after a "mount" overwrites some of that partition's markers, reopening it is still the same drive
+  (its first sector and length are unchanged), so the stored scan opens at once with no question,
+  marks the entries that may be out of date, scans nothing until asked, and then Rescan changed
+  regions reads the marked area again, clears the marks and makes the next open an exact match.
 
 Synthetic images only. It needs jigsaw.img (see README.md) and saves door-whole-disk.png, door-header.png and
 door-saved-scans.png here.
@@ -163,8 +163,9 @@ try:
     check("one scan, one link between the disk and its extent", (scans, links, sources), (1, 1, 2))
     check("the source image was never modified", hashlib.sha256(whole.read_bytes()).hexdigest(), before)
 
-    # A mount wrote past the end of the partition's volume: three of its markers changed. The
-    # volume still opens, and the stored scan is only a probable match for it.
+    # A mount wrote past the end of the partition's volume: three of its markers changed. The image
+    # is still the same drive (#341: its identity is its length and first sector, which the mount
+    # left alone), so the stored scan opens at once, and the changed markers mark what may be stale.
     with database() as connection:
         fingerprint = json.loads(connection.execute("SELECT fingerprint FROM sources WHERE length = ?", (len(partition),)).fetchone()[0])
         scan_id = connection.execute("SELECT id FROM scans WHERE kind = 'filesystem'").fetchone()[0]
@@ -178,14 +179,9 @@ try:
     click("Change disk", ".toolbar")
     check("the start screen comes back for the changed partition", wait_for("!!document.querySelector('.start-image input')"), True)
     open_path(alone)
-    check("a probable match asks before anything stored is applied", wait_for("document.querySelector('.saved-scans')?.textContent.includes('This drive looks like one seen before')", 90), True)
-    check("it is a probable match with the changed markers listed", probe("[document.querySelector('.saved-scans .saved-state')?.textContent, /3 of \\d+ markers changed\\./.test(document.querySelector('.saved-scans').textContent)]"), ["probable", True])
-    check("nothing is opened behind the question", probe("!document.querySelector('.safety-chip')"), True)
-    check("Open waits for the person to say they read what changed", probe("[...document.querySelectorAll('.saved-scans .saved-scan button')].every((button) => button.disabled)"), True)
-    js("document.querySelector('.saved-ack input').click()")
-    check("ticking that they read it allows Open", wait_for("[...document.querySelectorAll('.saved-scans .saved-scan button')].every((button) => !button.disabled)"), True)
-    click("Open", ".saved-scans .saved-scan")
-    check("the stored scan opens with its results", wait_for("!!document.querySelector('.safety-chip')", 90), True)
+    check("the same drive opens its stored scan at once, though markers changed", wait_for("!!document.querySelector('.safety-chip')", 90), True)
+    check("no question was asked", probe("!document.querySelector('.saved-scans')"), True)
+    check("the stored scan opens with its results", probe("document.querySelector('.scan-text')?.textContent"), "Scan complete")
     check("the window says how many regions may be out of date", wait_for("document.querySelector('.interp-stale')?.textContent.includes('One region may be out of date.')"), True)
     check("it offers to scan them again", probe("[...document.querySelectorAll('.interp-stale button')].map((button) => button.textContent)"), ["Rescan changed regions"])
     check("every file the API lists inside the region says so", {row["stale"] for row in call("browse_files", offset=0, limit=50)["rows"]}, {True})
