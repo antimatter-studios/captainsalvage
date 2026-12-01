@@ -336,21 +336,37 @@ fn mp3_trailer(rest: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn crc32(chunks: &[&[u8]]) -> u32 {
-    let mut crc = !0u32;
-    for chunk in chunks {
-        for &byte in *chunk {
-            crc ^= u32::from(byte);
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
+fn crc32_update(mut crc: u32, chunk: &[u8]) -> u32 {
+    for &byte in chunk {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
-    !crc
+    crc
+}
+
+fn crc32(chunks: &[&[u8]]) -> u32 {
+    !chunks
+        .iter()
+        .fold(!0, |crc, chunk| crc32_update(crc, chunk))
+}
+
+fn crc32_reader(mut reader: impl Read) -> std::io::Result<u32> {
+    let mut buffer = [0; 64 * 1024];
+    let mut crc = !0;
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => return Ok(!crc),
+            Ok(count) => crc = crc32_update(crc, &buffer[..count]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Walks PNG chunks and checks each chunk's CRC.
@@ -812,11 +828,7 @@ pub fn verify_zip(data: &[u8]) -> VerifyReport {
         let member_ok = body.is_some_and(|bytes| match method {
             ZIP_METHOD_STORED => crc32(&[bytes]) == crc,
             ZIP_METHOD_DEFLATED => {
-                let mut inflated = Vec::new();
-                DeflateDecoder::new(bytes)
-                    .read_to_end(&mut inflated)
-                    .is_ok()
-                    && crc32(&[&inflated]) == crc
+                crc32_reader(DeflateDecoder::new(bytes)).is_ok_and(|computed| computed == crc)
             }
             _ => false,
         });
@@ -1314,5 +1326,29 @@ mod walker_tests {
             "{:?}",
             report.notes
         );
+    }
+}
+
+#[cfg(test)]
+mod checksum_tests {
+    use super::{crc32_reader, Read};
+
+    #[test]
+    fn zip_crc_reads_large_members_in_bounded_chunks() {
+        struct CountReads(usize);
+
+        impl Read for CountReads {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                assert!(buf.len() <= 64 * 1024);
+                let count = self.0.min(buf.len());
+                self.0 -= count;
+                buf[..count].fill(b'Z');
+                Ok(count)
+            }
+        }
+
+        let mut reader = CountReads((1 << 20) + 19);
+        assert_eq!(crc32_reader(&mut reader).unwrap(), 0x3d4d1f16);
+        assert_eq!(reader.0, 0);
     }
 }
