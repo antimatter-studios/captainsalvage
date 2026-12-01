@@ -1,0 +1,99 @@
+name: private build
+
+# Builds the app and puts it in private storage: for a release candidate's tag, and for a pull request
+# from this repository that carries the `build` label. A release's build is made and uploaded by
+# release.yml. The README's Builds section says where they go and how to fetch one.
+#
+# Builds never go on GitHub, as a release asset or a workflow artifact, because anyone who can read
+# the repository could download them, and this app will be sold. The storage key is given to the upload
+# step only, so the steps that build cannot read it. A fork's pull request is never built here.
+on:
+  push:
+    tags:
+      - "v*.*.*-rc[1-9]*"
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Adding some other label must not build again, so `labeled` counts only for `build` itself.
+  build-gate:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'build') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'build'))
+    runs-on: antimatter-vps-gate
+    timeout-minutes: 1
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        run: runner-gate pick macos-arm64
+
+  build:
+    name: build and upload
+    needs: build-gate
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'build') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'build'))
+    runs-on: ${{ needs.build-gate.outputs.runner }}
+    # Here and not on the workflow: a run whose jobs are skipped must not cancel a build in progress.
+    concurrency:
+      group: private-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      # A pull request's build is of its head commit, the one the upload is filed under, not of the
+      # merge with its base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: check the candidate tag
+        if: github.event_name == 'push'
+        run: |
+          kind="$(scripts/tag-kind "$GITHUB_REF_NAME")"
+          [ "$kind" = candidate ] || {
+            echo "$GITHUB_REF_NAME is a $kind, and only a release candidate is built here" >&2
+            exit 1
+          }
+          python3 scripts/release.py check "$GITHUB_REF_NAME"
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable, 2026-09-27
+        with:
+          toolchain: 1.95.0
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: build the app
+        run: python3 scripts/release.py build
+      - name: the shipped app holds no test hook
+        run: scripts/check-test-hooks.sh absent "target/release/bundle/macos/Captain Salvage.app"
+      - name: sign it (ad-hoc)
+        run: scripts/macos-app.sh sign "target/release/bundle/macos/Captain Salvage.app"
+      - name: package it
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PULL_REQUEST" ]; then which=(--pr "$PULL_REQUEST"); else which=(--tag "$GITHUB_REF_NAME"); fi
+          python3 scripts/upload-build.py package --app "target/release/bundle/macos/Captain Salvage.app" \
+            --out out/build --commit "$(git rev-parse HEAD)" "${which[@]}"
+      - name: install the AWS command line tool when missing
+        run: command -v aws >/dev/null || brew install awscli
+      - name: upload the build to private storage
+        env:
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_REGION: ${{ vars.S3_REGION }}
+        run: python3 scripts/upload-build.py upload out/build

@@ -36,8 +36,9 @@
 # open pull requests are tried together before any of them merges: it holds them, and a candidate
 # is cut from it. Either way VERSION is plain X.Y.Z on the branch, and the head is pushed. Nothing
 # else about a candidate changes: it is the same commit beside the head, the same tag.
-#   A candidate is tagged, not cut: no notes, no squash. It is not a release. No pipeline runs for
-# it, there is no GitHub Release, and no build is ever put on GitHub. --build builds it, and
+#   A candidate is tagged, not cut: no notes, no squash. It is not a release. There is no GitHub
+# Release, and no build is ever put on GitHub; its tag starts a pipeline that builds it into private
+# storage (build.yml). --build builds it here, and
 # --install builds and installs it for this user, in a temporary worktree at the tag. Without them,
 # it prints the commands that do the same. After the pull request has merged, --tag vX.Y.Z makes
 # the real release, and retires the candidates it replaces.
@@ -276,7 +277,7 @@ stage_rc() {
     fi
     echo
     echo "Tagged $tag at $(git rev-parse --short "$commit"), a child of $(git rev-parse --short "$head") that says $rc everywhere."
-    echo "$branch still says $version, so what merges is the release. No pipeline runs for a candidate."
+    echo "$branch still says $version, so what merges is the release. The pipeline builds the candidate into private storage."
     # Advisory: a candidate is how the notes get read, so the words that contradict the release show here.
     "$PYTHON" scripts/release.py notes-check --version "$version" >&2 || true
     echo "It is a candidate tag, so it may sit on any commit, and it is retired when v$version is released."

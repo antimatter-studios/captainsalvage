@@ -5,7 +5,8 @@ name: release
 # publishing.
 #
 # A release candidate, v0.4.0-rc1, is not a version: it is a build to try before the release's pull
-# request merges, so it is tagged on a commit that is not on main, and nothing here runs for it. The
+# request merges, so it is tagged on a commit that is not on main, and nothing here runs for it
+# (build.yml builds it). The
 # second tag pattern leaves it out, and scripts/test_release.py holds the two patterns to
 # scripts/tag-kind, the one place that says what a tag may look like. The pattern leaves out only a
 # well-formed candidate. A tag that merely looks like one, v0.4.0-RC1 or v0.4.0-rc0, still starts
@@ -13,8 +14,8 @@ name: release
 #
 # Builds never go on GitHub, as a release asset or a workflow artifact, because anyone who can
 # read the repository could download them, and this app will be sold. They go straight from the
-# job that built them to private storage. That step is below, turned off until the bucket
-# exists, so until then a release has notes and no build.
+# job that built them to private storage. That step is below. While the storage secrets are not set it
+# uploads nothing and says so.
 #
 # Every job takes its runner from a gate job of its own, `<job>-gate`, which runs on the runner gate
 # (`runs-on: antimatter-vps-gate`) and says which runner the job gets. A job that has an `if:` gives its
@@ -83,7 +84,9 @@ jobs:
       - name: install ffmpeg, so its tests run instead of being skipped
         run: brew install ffmpeg
       - name: test the release tool
-        run: python3 scripts/test_release.py
+        run: |
+          python3 scripts/test_release.py
+          python3 scripts/test_upload_build.py
       - name: formatting
         run: cargo fmt --all --check
       - name: type check and build the window
@@ -98,14 +101,15 @@ jobs:
       # the same commit, which this build never is.
       - name: the shipped app holds no test hook
         run: scripts/check-test-hooks.sh absent "target/release/bundle/macos/Captain Salvage.app"
+      - name: sign it (ad-hoc)
+        run: scripts/macos-app.sh sign "target/release/bundle/macos/Captain Salvage.app"
+      # A run by hand packages the build too, to try the packaging, and uploads nothing.
       - name: package it
         run: |
-          label="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_EVENT_NAME" = push ] || label="dry-run"
-          name="Captain-Salvage-$label-macos-arm64.zip"
-          mkdir out
-          ditto -c -k --keepParent "target/release/bundle/macos/Captain Salvage.app" "out/$name"
-          (cd out && shasum -a 256 "$name" > "$name.sha256")
+          tag="$GITHUB_REF_NAME"
+          [ "$GITHUB_EVENT_NAME" = push ] || tag="v$(cat VERSION)"
+          python3 scripts/upload-build.py package --app "target/release/bundle/macos/Captain Salvage.app" \
+            --out out/build --commit "$(git rev-parse HEAD)" --tag "$tag"
       # The notes are this version's CHANGELOG.md section, through the same code the pre-push
       # guard checks the tag with, so the two cannot disagree.
       - name: the CHANGELOG describes this version
@@ -123,24 +127,20 @@ jobs:
         run: |
           delimiter="notes-$(uuidgen)"
           { echo "body<<$delimiter"; cat out/release-notes.md; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-      # Turned off until the bucket exists. To turn it on, uncomment this and add these to the
-      # repository's Actions settings:
-      #   variables: S3_ENDPOINT, S3_BUCKET, S3_REGION
-      #   secrets:   S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
-      # Give that key write access to this one bucket and nothing else. The secrets are set on
-      # this step only, so the build steps before it cannot read them.
-      # - name: upload the build to private storage
-      #   if: github.event_name == 'push'
-      #   env:
-      #     AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
-      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
-      #     AWS_DEFAULT_REGION: ${{ vars.S3_REGION }}
-      #     S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
-      #     S3_BUCKET: ${{ vars.S3_BUCKET }}
-      #   run: |
-      #     for file in out/*.zip out/*.sha256; do
-      #       aws s3 cp "$file" "s3://$S3_BUCKET/captain-salvage/$GITHUB_REF_NAME/" --endpoint-url "$S3_ENDPOINT"
-      #     done
+      - name: install the AWS command line tool when missing
+        if: github.event_name == 'push'
+        run: command -v aws >/dev/null || brew install awscli
+      # The secrets are set on this step only, so the build steps before it cannot read them. The key
+      # writes to the builds bucket and nothing else.
+      - name: upload the build to private storage
+        if: github.event_name == 'push'
+        env:
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_REGION: ${{ vars.S3_REGION }}
+        run: python3 scripts/upload-build.py upload out/build
 
   publish-gate:
     needs: [build]
