@@ -52,6 +52,50 @@ fn open(image: Vec<u8>) -> Volume {
 }
 
 #[test]
+fn filesystem_cat_streams_an_erofs_path_in_the_selected_region() {
+    let path = std::env::temp_dir().join(format!(
+        "captainsalvage-erofs-cat-{}.img",
+        std::process::id()
+    ));
+    let erofs = image(12);
+    let mut disk = vec![0; 4096];
+    disk.extend_from_slice(&erofs);
+    std::fs::write(&path, disk).unwrap();
+
+    let cat = |name| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+            .args(["filesystem", "cat"])
+            .arg(&path)
+            .args([
+                "--start",
+                "4096",
+                "--length",
+                &erofs.len().to_string(),
+                "--name",
+                name,
+            ])
+            .output()
+            .unwrap()
+    };
+    let file = cat("docs/guide.txt");
+    let directory = cat("docs");
+    let symlink = cat("link-to-file");
+    std::fs::remove_file(&path).unwrap();
+
+    assert!(
+        file.status.success(),
+        "{}",
+        String::from_utf8_lossy(&file.stderr)
+    );
+    assert_eq!(file.stdout, b"a guide");
+    for output in [directory, symlink] {
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("not a regular file"));
+    }
+}
+
+#[test]
 fn the_registry_tells_erofs_by_its_superblock_past_the_first_sector() {
     let image = image(12);
     assert!(drivers::recognise(&image[..512]).is_none());

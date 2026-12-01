@@ -2,14 +2,15 @@ use anyhow::{bail, ensure, Context, Result};
 use captainsalvage::disk::RawDisk;
 use captainsalvage::filesystem::driver::{Driver, RegionDevice};
 use captainsalvage::filesystem::ntfs::Recovery;
-use captainsalvage::filesystem::FilesystemKind;
+use captainsalvage::filesystem::{drivers, read_head, FilesystemKind};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 
 const USAGE: &str = "usage: captainsalvage filesystem <list|cat|capabilities|ntfs-record|ntfs-stream|journal> SOURCE [--start BYTES --length BYTES]\n\
 capabilities: what is supported, limited or missing for the filesystem the boot sector names\n\
-cat: --name ROOT_FILENAME\n\
+cat: --name ROOT_FILENAME (or a root-relative regular file path on EROFS)\n\
 ntfs-record and ntfs-stream: --record-offset BYTES [--record-size 1024 --sector-size 512]\n\
 ntfs-stream: --attribute INDEX --cluster-size BYTES\n\
 journal: NTFS change journal and $LogFile evidence, read only, as JSON: [--from-usn USN --usn-bytes BYTES --from-lsn LSN --log-records COUNT]\n\
@@ -79,9 +80,8 @@ pub fn run(arguments: &[String]) -> Result<()> {
     let length = number("--length", disk.length.saturating_sub(start))?;
     if command == "capabilities" {
         let device = RegionDevice::open(&disk, start, length)?;
-        let boot = captainsalvage::filesystem::read_head(|offset, buffer| {
-            fs_core::BlockRead::read_at(&device, offset, buffer)
-        })?;
+        let boot =
+            read_head(|offset, buffer| fs_core::BlockRead::read_at(&device, offset, buffer))?;
         let kind = FilesystemKind::detect_boot_sector(&boot)?;
         println!(
             "{}",
@@ -116,7 +116,22 @@ pub fn run(arguments: &[String]) -> Result<()> {
         return Ok(());
     }
     if matches!(command, "list" | "cat") {
-        let driver = Driver::open(RegionDevice::open(&disk, start, length)?)?;
+        let device = RegionDevice::open(&disk, start, length)?;
+        if command == "cat" {
+            let boot =
+                read_head(|offset, buffer| fs_core::BlockRead::read_at(&device, offset, buffer))?;
+            let kind = FilesystemKind::detect_boot_sector(&boot)?;
+            if kind == FilesystemKind::Erofs {
+                let name = values.get("--name").context("cat requires --name")?;
+                let registered = drivers::of_kind(kind).context("EROFS driver is unavailable")?;
+                let volume = (registered.open)(Arc::new(device))?;
+                let mut stdout = std::io::stdout().lock();
+                volume.copy_file_to(name, &mut stdout)?;
+                stdout.flush()?;
+                return Ok(());
+            }
+        }
+        let driver = Driver::open(device)?;
         let files = driver.root_directory()?;
         if command == "list" {
             println!(
