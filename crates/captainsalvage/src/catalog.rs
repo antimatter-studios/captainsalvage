@@ -224,6 +224,30 @@ pub struct Catalog {
     root: PathBuf,
 }
 
+/// Serialize SQLite initialization across the app and CLI processes that share this file.
+/// Changing a new database to WAL needs an exclusive lock and can return SQLITE_BUSY without
+/// invoking SQLite's busy handler. Hold the lock through schema creation, then let SQLite
+/// coordinate ordinary reads and writes.
+pub(crate) fn lock_database_initialization(path: &Path) -> Result<std::fs::File> {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".init-lock");
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&name)
+        .with_context(|| {
+            format!(
+                "opening database initialization lock for {}",
+                path.display()
+            )
+        })?;
+    lock.lock()
+        .with_context(|| format!("locking database initialization for {}", path.display()))?;
+    Ok(lock)
+}
+
 /// Runs `step` again, a little later, while the database says it is busy.
 fn retry_while_busy(mut step: impl FnMut() -> rusqlite::Result<()>) -> Result<()> {
     let mut tries = 0;
@@ -288,12 +312,13 @@ impl Catalog {
 
     pub(crate) fn open_unmigrated(root: &Path) -> Result<Self> {
         std::fs::create_dir_all(root).with_context(|| format!("creating {}", root.display()))?;
+        let path = root.join("raw-scans.sqlite");
+        let _initialization = lock_database_initialization(&path)?;
         // A copy of the database, before the catalog's tables are first created in it.
         let backup = migrate::backup_before_first_change(root)?;
-        let connection = Connection::open(root.join("raw-scans.sqlite"))?;
+        let connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(30))?;
-        // Two apps starting together can both be creating the database. Changing the journal mode
-        // and creating tables do not wait for each other's lock, so they are tried again.
+        // An older app can still initialize this database without taking the file lock.
         retry_while_busy(|| {
             connection.execute_batch(
                 "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",

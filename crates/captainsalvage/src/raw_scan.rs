@@ -148,6 +148,7 @@ impl ScanStore {
     }
 
     pub fn open(path: &Path) -> Result<Self> {
+        let _initialization = crate::catalog::lock_database_initialization(path)?;
         let connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.execute_batch(

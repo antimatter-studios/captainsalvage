@@ -167,8 +167,11 @@ impl HypothesisStore {
     }
 
     pub fn open(path: &Path) -> Result<Self> {
+        let _initialization = crate::catalog::lock_database_initialization(path)?;
         let connection = Connection::open(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        // A catalog migration can hold the SQLite write lock while the CLI saves.
+        // Match the catalog's allowance for ordinary database contention.
+        connection.busy_timeout(Duration::from_secs(30))?;
         connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")?;
         connection.execute_batch(SCHEMA)?;
         connection.execute_batch(crate::catalog::SCHEMA)?;
