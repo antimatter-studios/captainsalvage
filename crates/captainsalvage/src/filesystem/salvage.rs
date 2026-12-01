@@ -591,27 +591,6 @@ pub fn find_entries(
         .collect()
 }
 
-pub fn comparison_copy(copy: &StructureCopy) -> Result<StructureCopy> {
-    if copy.main.get(3..11) == Some(b"NTFS    ") {
-        return ntfs_salvage::comparison_copy(copy);
-    }
-    let inspected = inspect(copy)?;
-    let fat = if inspected.kind == FilesystemKind::Exfat {
-        copy.fat.clone()
-    } else {
-        inspected
-            .fat
-            .iter()
-            .flat_map(|entry| entry.to_le_bytes())
-            .collect()
-    };
-    Ok(StructureCopy {
-        fat,
-        bitmap: inspected.bitmap,
-        ..copy.clone()
-    })
-}
-
 pub fn changed_fat_entries(before: &StructureCopy, after: &StructureCopy) -> Result<u64> {
     if before.main.get(3..11) == Some(b"NTFS    ") {
         // NTFS has no allocation table of links; its bitmap changes are reported as clusters.
