@@ -15,6 +15,7 @@ use fs_exfat::primitives::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::{BufWriter, Write};
 use std::path::Path;
 
 /// The manifest's file name, beside the copied bytes.
@@ -23,6 +24,8 @@ const MANIFEST_FILE: &str = "manifest.json";
 /// What a copy's manifest says now. Version 1 is a copy with no manifest: the five files below,
 /// which every copy made before manifests was.
 const MANIFEST_VERSION: u32 = 2;
+
+const SNAPSHOT_WRITE_BYTES: usize = 1024 * 1024;
 
 /// The regions of a version 1 copy, in the order the structure hash covers them: file name and
 /// what the bytes are.
@@ -51,6 +54,19 @@ pub struct Region {
     pub what: String,
 }
 
+impl Region {
+    fn new(file: &str, what: &str, offset: Option<u64>, length: usize, sha256: String) -> Self {
+        Self {
+            name: file.trim_end_matches(".bin").to_string(),
+            file: file.to_string(),
+            offset,
+            length: length as u64,
+            sha256,
+            what: what.to_string(),
+        }
+    }
+}
+
 /// What a copy holds, stored beside its bytes as `manifest.json`. The structure hash covers the
 /// regions in this order, so a filesystem with other metadata regions adds regions here and not
 /// fixed fields.
@@ -75,10 +91,11 @@ pub struct Unread {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    hex_digest(&Sha256::digest(bytes))
+}
+
+fn hex_digest(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// The volume's structures, byte for byte, as the structure hash covers them.
@@ -124,7 +141,7 @@ impl StructureCopy {
         self.unread.iter().any(|unread| unread.region == region)
     }
 
-    fn parts(&self) -> [&Vec<u8>; 5] {
+    fn parts(&self) -> [&[u8]; 5] {
         [
             &self.main,
             &self.backup,
@@ -140,16 +157,11 @@ impl StructureCopy {
         StructureManifest {
             version: MANIFEST_VERSION,
             regions: REGIONS_V1
-                .iter()
+                .into_iter()
                 .zip(self.parts())
                 .zip(offsets)
-                .map(|(((file, what), part), offset)| Region {
-                    name: file.trim_end_matches(".bin").to_string(),
-                    file: (*file).to_string(),
-                    offset,
-                    length: part.len() as u64,
-                    sha256: hex(part),
-                    what: (*what).to_string(),
+                .map(|(((file, what), part), offset)| {
+                    Region::new(file, what, offset, part.len(), hex(part))
                 })
                 .collect(),
             unread: self.unread.clone(),
@@ -164,28 +176,53 @@ impl StructureCopy {
         for part in self.parts() {
             hasher.update(part);
         }
-        hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        hex_digest(&hasher.finalize())
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
+        self.save_hashed(dir).map(|_| ())
+    }
+
+    /// Writes and hashes the snapshot in manifest order without copying the region bytes.
+    pub(crate) fn save_hashed(&self, dir: &Path) -> Result<String> {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-        let manifest = self.manifest();
-        for (region, part) in manifest.regions.iter().zip(self.parts()) {
-            fs::write(dir.join(&region.file), part)
-                .with_context(|| format!("writing {}", region.file))?;
+        let offsets = salvage::region_offsets(self);
+        let mut snapshot = Sha256::new();
+        let mut regions = Vec::with_capacity(REGIONS_V1.len());
+        for (((file, what), part), offset) in REGIONS_V1.into_iter().zip(self.parts()).zip(offsets)
+        {
+            let mut out =
+                fs::File::create(dir.join(file)).with_context(|| format!("creating {file}"))?;
+            let mut region = Sha256::new();
+            for chunk in part.chunks(SNAPSHOT_WRITE_BYTES) {
+                out.write_all(chunk)
+                    .with_context(|| format!("writing {file}"))?;
+                region.update(chunk);
+                snapshot.update(chunk);
+            }
+            regions.push(Region::new(
+                file,
+                what,
+                offset,
+                part.len(),
+                hex_digest(&region.finalize()),
+            ));
         }
+        let manifest = StructureManifest {
+            version: MANIFEST_VERSION,
+            regions,
+            unread: self.unread.clone(),
+        };
         // The manifest goes last: a copy that stopped part way has none, so it reads as a
         // version 1 copy, and is then kept only if its bytes still hash to the baseline.
-        fs::write(
-            dir.join(MANIFEST_FILE),
-            serde_json::to_string_pretty(&manifest)?,
-        )
-        .with_context(|| format!("writing {MANIFEST_FILE}"))?;
-        Ok(())
+        let file = fs::File::create(dir.join(MANIFEST_FILE))
+            .with_context(|| format!("creating {MANIFEST_FILE}"))?;
+        let mut out = BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut out, &manifest)
+            .with_context(|| format!("writing {MANIFEST_FILE}"))?;
+        out.flush()
+            .with_context(|| format!("flushing {MANIFEST_FILE}"))?;
+        Ok(hex_digest(&snapshot.finalize()))
     }
 
     /// The copy in `dir`, if every region is there. A copy with no manifest is version 1 and is
@@ -493,6 +530,112 @@ pub fn compare_volume(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+    use std::process::Command;
+
+    fn peak_rss_kib() -> u64 {
+        let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+        // SAFETY: getrusage writes a rusage to this pointer on success.
+        assert_eq!(
+            unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) },
+            0
+        );
+        let peak = u64::try_from(unsafe { usage.assume_init() }.ru_maxrss).unwrap();
+        if cfg!(target_os = "macos") {
+            peak / 1024
+        } else {
+            peak
+        }
+    }
+
+    fn large_fat32_copy() -> StructureCopy {
+        const FAT_BYTES: usize = 128 * 1024 * 1024;
+        const RESERVED_SECTORS: u32 = 32;
+        const FAT_SECTORS: u32 = FAT_BYTES as u32 / 512;
+        const CLUSTERS: u32 = FAT_BYTES as u32 / 4 - 2;
+        const TOTAL_SECTORS: u32 = RESERVED_SECTORS + FAT_SECTORS + CLUSTERS * 8;
+
+        let mut main = vec![0; 512];
+        main[3..11].copy_from_slice(b"MSWIN4.1");
+        main[11..13].copy_from_slice(&512u16.to_le_bytes());
+        main[13] = 8;
+        main[14..16].copy_from_slice(&(RESERVED_SECTORS as u16).to_le_bytes());
+        main[16] = 1;
+        main[21] = 0xf8;
+        main[32..36].copy_from_slice(&TOTAL_SECTORS.to_le_bytes());
+        main[36..40].copy_from_slice(&FAT_SECTORS.to_le_bytes());
+        main[44..48].copy_from_slice(&2u32.to_le_bytes());
+        main[510..512].copy_from_slice(&[0x55, 0xaa]);
+        let mut fat = vec![0xa5; FAT_BYTES];
+        fat[8..12].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+        StructureCopy {
+            main,
+            backup: vec![0; (RESERVED_SECTORS as usize - 1) * 512],
+            fat,
+            bitmap: Vec::new(),
+            root: vec![0x55; 4096],
+            unread: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn saving_large_structures_uses_bounded_extra_memory() {
+        const CHILD_DIR: &str = "CAPTAINSALVAGE_SNAPSHOT_WRITER_TEST_DIR";
+        const EXTRA_RSS_LIMIT_KIB: u64 = 32 * 1024;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let dir = Path::new(&dir);
+            let copy = large_fat32_copy();
+            let expected = copy.hash();
+            let before = peak_rss_kib();
+            copy.save(dir).expect("save the large FAT32 snapshot");
+            let after = peak_rss_kib();
+            let growth = after.saturating_sub(before);
+
+            let mut hashes = Sha256::new();
+            let mut buffer = [0; 16 * 1024];
+            for (file, _) in REGIONS_V1 {
+                let mut file = fs::File::open(dir.join(file)).unwrap();
+                loop {
+                    let read = file.read(&mut buffer).unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    hashes.update(&buffer[..read]);
+                }
+            }
+            let saved: String = hashes
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            println!("writer_rss_kib before={before} after={after} growth={growth} sha256={saved}");
+            assert_eq!(saved, expected);
+            assert!(
+                growth < EXTRA_RSS_LIMIT_KIB,
+                "writer added {growth} KiB to peak RSS"
+            );
+            return;
+        }
+
+        // Isolate process peak RSS from other tests and their allocator state.
+        let dir = folder("bounded-writer");
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "changes::tests::saving_large_structures_uses_bounded_extra_memory",
+                "--nocapture",
+            ])
+            .env(CHILD_DIR, &dir)
+            .output()
+            .expect("run the isolated snapshot writer");
+        fs::remove_dir_all(&dir).unwrap();
+        print!("{}", String::from_utf8_lossy(&output.stdout));
+        assert!(
+            output.status.success(),
+            "snapshot writer failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 
     fn copy() -> StructureCopy {
         StructureCopy {
@@ -535,7 +678,7 @@ mod tests {
     fn a_saved_copy_has_a_manifest_naming_every_region() {
         let dir = folder("saved");
         let copy = copy();
-        copy.save(&dir).unwrap();
+        assert_eq!(copy.save_hashed(&dir).unwrap(), copy.hash());
         let manifest: StructureManifest =
             serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(manifest, copy.manifest());

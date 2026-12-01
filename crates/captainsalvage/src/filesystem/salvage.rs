@@ -106,12 +106,16 @@ fn fat_kind(kind: FatKind) -> FilesystemKind {
     }
 }
 
-fn decode_fat(boot: &FatBoot, bytes: &[u8]) -> Result<Vec<u32>> {
+fn active_fat<'a>(boot: &FatBoot, bytes: &'a [u8]) -> Result<&'a [u8]> {
     let size = usize::try_from(u64::from(boot.sectors_per_fat) * u64::from(boot.bytes_per_sector))?;
     let start = usize::from(boot.active_fat) * size;
-    let active = bytes
+    bytes
         .get(start..start + size)
-        .context("saved FAT does not contain the active table")?;
+        .context("saved FAT does not contain the active table")
+}
+
+fn decode_fat(boot: &FatBoot, bytes: &[u8]) -> Result<Vec<u32>> {
+    let active = active_fat(boot, bytes)?;
     (0..boot.cluster_count + 2)
         .map(|cluster| {
             let raw = fs_fat32::primitives::decode_fat_entry(boot.kind, active, cluster)?;
@@ -216,52 +220,143 @@ pub fn read_structures(source: &dyn BlockSource) -> Result<StructureCopy> {
 /// allocation table, the allocation bitmap, the root): the first byte of each, from the geometry the copy itself decodes to. A
 /// region the geometry does not place, or a copy that does not decode, has none.
 pub fn region_offsets(copy: &StructureCopy) -> [Option<u64>; 5] {
-    let mut offsets = [None; 5];
+    let unknown = [None; 5];
     if copy.main.is_empty() {
-        return offsets;
+        return unknown;
     }
-    offsets[0] = Some(0);
     if super::drivers::recognise(&copy.main).is_some() {
         // A driver's volume saves the bytes its structures are in, from the first, and no other region.
-        return offsets;
+        return [Some(0), None, None, None, None];
     }
     if copy.main.get(3..11) == Some(b"NTFS    ") {
-        if let Ok(inspected) = ntfs_salvage::inspect(copy) {
-            // The backup boot sector is the volume's last sector; the root holds records 0, 3 and 5 of `$MFT`, the first of which
-            // starts where the boot sector says `$MFT` does.
-            offsets[1] = (!copy.backup.is_empty()).then_some(inspected.geometry.volume_size);
-            offsets[4] = Some(inspected.boot.mft_cluster * inspected.boot.cluster_size);
-        }
-        return offsets;
+        return ntfs_salvage::snapshot_offsets(copy);
     }
-    let Ok(inspected) = inspect(copy) else {
-        return [None; 5];
-    };
-    let geometry = &inspected.geometry;
+    if copy.main.get(3..11) == Some(b"EXFAT   ") {
+        return exfat_snapshot_offsets(copy).unwrap_or(unknown);
+    }
+    FatBoot::parse(&copy.main)
+        .ok()
+        .and_then(|boot| fat_snapshot_offsets(copy, &boot))
+        .unwrap_or(unknown)
+}
+
+fn fat_region_lengths_match(
+    copy: &StructureCopy,
+    boot: &FatBoot,
+    geometry: &VolumeGeometry,
+) -> bool {
     let sector = geometry.bytes_per_sector;
-    if !copy.backup.is_empty() {
-        offsets[1] = Some(if inspected.kind == FilesystemKind::Exfat {
-            // The backup boot region follows the main one, which is twelve sectors.
-            fs_exfat::primitives::BOOT_REGION_SECTORS * sector
-        } else {
-            // A FAT volume's reserved sectors after the boot sector.
-            sector
+    copy.main.len() as u64 == sector
+        && copy.backup.len() as u64 == (u64::from(boot.reserved_sectors) - 1) * sector
+        && copy.fat.len() as u64 == geometry.fat_bytes * u64::from(boot.fat_count)
+}
+
+fn fat_snapshot_offsets(copy: &StructureCopy, boot: &FatBoot) -> Option<[Option<u64>; 5]> {
+    use fs_fat32::primitives::{classify_fat_value, decode_fat_entry, FatValue};
+    let geometry = fat_geometry(boot);
+    if !fat_region_lengths_match(copy, boot, &geometry) {
+        return None;
+    }
+    let sector = geometry.bytes_per_sector;
+    let (root_len, root_at) = if boot.kind == FatKind::Fat32 {
+        let fat = active_fat(boot, &copy.fat).ok()?;
+        let count = distinct_chain_len(boot.root_cluster, |cluster| {
+            let raw = decode_fat_entry(boot.kind, fat, cluster).ok()?;
+            match classify_fat_value(boot.kind, raw, boot.cluster_count + 1) {
+                FatValue::Next(next) => Some(next),
+                _ => None,
+            }
         });
-    }
-    if !copy.fat.is_empty() {
-        offsets[2] = Some(geometry.fat_offset);
-    }
-    offsets[4] = match inspected.kind {
-        FilesystemKind::Exfat => Some(allocation::cluster_offset(geometry, geometry.root_cluster)),
-        FilesystemKind::Fat32 => Some(allocation::cluster_offset(geometry, geometry.root_cluster)),
-        FilesystemKind::Fat12 | FilesystemKind::Fat16 if !copy.root.is_empty() => {
-            // The fixed root directory follows the allocation table's copies.
-            let copies = copy.fat.len() as u64 / geometry.fat_bytes.max(1);
-            Some(geometry.fat_offset + geometry.fat_bytes * copies)
-        }
-        _ => None,
+        (
+            count * geometry.cluster_size,
+            allocation::cluster_offset(&geometry, boot.root_cluster),
+        )
+    } else {
+        (
+            u64::from(boot.root_dir_sectors) * sector,
+            geometry.fat_offset + geometry.fat_bytes * u64::from(boot.fat_count),
+        )
     };
-    offsets
+    if copy.root.len() as u64 != root_len {
+        return None;
+    }
+    Some([
+        Some(0),
+        (!copy.backup.is_empty()).then_some(sector),
+        Some(geometry.fat_offset),
+        None,
+        Some(root_at),
+    ])
+}
+
+fn exfat_snapshot_offsets(copy: &StructureCopy) -> Option<[Option<u64>; 5]> {
+    // The same minimum boot and root lengths used by exFAT's snapshot
+    // inspector. Only the root's FAT links are needed to check those lengths.
+    let boot = BootSector::parse(&copy.main).ok()?;
+    BootSector::parse(&copy.backup).ok()?;
+    let sector = boot.bytes_per_sector();
+    if !matches!(sector, 512 | 1024 | 2048 | 4096) {
+        return None;
+    }
+    let minimum = (sector * 11) as usize + size_of::<u32>();
+    if copy.main.len() < minimum || copy.backup.len() < minimum {
+        return None;
+    }
+    boot.cluster_count.checked_add(primitives::FIRST_CLUSTER)?;
+    let cluster_size =
+        sector.checked_mul(1u64.checked_shl(boot.sectors_per_cluster_shift.into())?)?;
+    let count = if primitives::valid_cluster(&boot, boot.root_cluster) {
+        distinct_chain_len(boot.root_cluster, |cluster| {
+            let next = primitives::checked_fat_entry(&copy.fat, cluster as usize)?;
+            (next != FAT_END && primitives::valid_cluster(&boot, next)).then_some(next)
+        })
+    } else {
+        0
+    };
+    if copy.root.len() as u64 != count.checked_mul(cluster_size)? {
+        return None;
+    }
+    let root_index = boot.root_cluster.checked_sub(primitives::FIRST_CLUSTER)?;
+    let root_at = boot
+        .heap_offset()
+        .checked_add(u64::from(root_index).checked_mul(cluster_size)?)?;
+    Some([
+        Some(0),
+        Some(primitives::BOOT_REGION_SECTORS * sector),
+        (!copy.fat.is_empty()).then_some(u64::from(boot.fat_offset) * sector),
+        None,
+        Some(root_at),
+    ])
+}
+
+/// Count the same distinct clusters as the inspector, without storing the
+/// chain. If two runners meet, recover the length before and inside the loop.
+fn distinct_chain_len(first: u32, next: impl Fn(u32) -> Option<u32>) -> u64 {
+    let mut slow = first;
+    let mut fast = Some(first);
+    let mut length = 1;
+    while let Some(step) = next(slow) {
+        slow = step;
+        length += 1;
+        fast = fast.and_then(&next).and_then(&next);
+        if fast == Some(slow) {
+            let mut entry = first;
+            let mut prefix = 0;
+            while entry != slow {
+                entry = next(entry).expect("a path to the cycle");
+                slow = next(slow).expect("a link in the cycle");
+                prefix += 1;
+            }
+            let mut cycle = 1;
+            let mut at = next(entry).expect("a link in the cycle");
+            while at != entry {
+                at = next(at).expect("a link in the cycle");
+                cycle += 1;
+            }
+            return prefix + cycle;
+        }
+    }
+    length
 }
 
 pub fn inspect(structures: &StructureCopy) -> Result<Inspected> {
@@ -288,11 +383,7 @@ pub fn inspect(structures: &StructureCopy) -> Result<Inspected> {
     if structures.main.get(3..11) != Some(b"EXFAT   ") {
         if let Ok(boot) = FatBoot::parse(&structures.main) {
             let geometry = fat_geometry(&boot);
-            if structures.main.len() as u64 != geometry.bytes_per_sector
-                || structures.backup.len() as u64
-                    != (u64::from(boot.reserved_sectors) - 1) * geometry.bytes_per_sector
-                || structures.fat.len() as u64 != geometry.fat_bytes * u64::from(boot.fat_count)
-            {
+            if !fat_region_lengths_match(structures, &boot, &geometry) {
                 bail!("saved FAT structures do not match BPB region lengths");
             }
             let fat = decode_fat(&boot, &structures.fat)?;

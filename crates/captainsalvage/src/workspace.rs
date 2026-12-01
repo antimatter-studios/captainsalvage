@@ -183,11 +183,10 @@ impl Workspace {
     /// change means something wrote to the boot regions, FAT, bitmap or root.
     /// The first time, a copy of the structures is kept beside the hash.
     pub fn check_baseline(&self, current: &StructureCopy) -> Result<BaselineCheck> {
-        let current_hash = current.hash();
-        let current_hash = current_hash.as_str();
         if let Ok(text) = fs::read_to_string(self.baseline()) {
             let baseline: Baseline =
                 serde_json::from_str(&text).context("parsing baseline.json")?;
+            let current_hash = current.hash();
             let unchanged = baseline.structure_hash == current_hash;
             // A baseline from before copies were kept gets one now, while the disk still matches.
             if unchanged && self.baseline_copy().is_none() {
@@ -198,21 +197,21 @@ impl Workspace {
                 first_recording: false,
                 recorded_at_millis: baseline.recorded_at_millis,
                 baseline_hash: baseline.structure_hash,
-                current_hash: current_hash.to_string(),
+                current_hash,
             });
         }
+        let recorded_at_millis = now_millis();
         let baseline = Baseline {
-            structure_hash: current_hash.to_string(),
-            recorded_at_millis: now_millis(),
+            structure_hash: current.save_hashed(&self.baseline_copy_dir())?,
+            recorded_at_millis,
         };
-        current.save(&self.baseline_copy_dir())?;
         fs::write(self.baseline(), serde_json::to_string_pretty(&baseline)?)?;
         Ok(BaselineCheck {
             unchanged: true,
             first_recording: true,
             recorded_at_millis: baseline.recorded_at_millis,
+            current_hash: baseline.structure_hash.clone(),
             baseline_hash: baseline.structure_hash,
-            current_hash: current_hash.to_string(),
         })
     }
 

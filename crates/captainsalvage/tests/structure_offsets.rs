@@ -112,6 +112,41 @@ fn the_regions_of_an_ntfs_volume_say_where_they_were_read_from() {
 }
 
 #[test]
+fn a_cyclic_root_requires_exactly_its_distinct_clusters_in_the_manifest() {
+    let (fat, _) = offsets_of(fat_support::Fixture::new(FilesystemKind::Fat32).image);
+    let (exfat, _) = offsets_of(build_volume());
+    for (volume, table_start) in [
+        {
+            let boot = fs_fat32::BootSector::parse(&fat.structures.main).unwrap();
+            let start = usize::from(boot.active_fat)
+                * boot.sectors_per_fat as usize
+                * usize::from(boot.bytes_per_sector);
+            (fat, start)
+        },
+        (exfat, 0),
+    ] {
+        let root = volume.geometry.root_cluster;
+        let cluster_size = volume.geometry.cluster_size as usize;
+        let mut copy = volume.structures;
+        let root_at = copy.manifest().regions[4].offset.unwrap();
+        let next = root + 1;
+        let last = root + 2;
+        for (cluster, following) in [(root, next), (next, last), (last, next)] {
+            let at = table_start + cluster as usize * 4;
+            copy.fat[at..at + 4].copy_from_slice(&following.to_le_bytes());
+        }
+        copy.root.resize(3 * cluster_size, 0);
+        assert_eq!(copy.manifest().regions[4].offset, Some(root_at));
+        copy.root.truncate(2 * cluster_size);
+        assert!(copy
+            .manifest()
+            .regions
+            .iter()
+            .all(|region| region.offset.is_none()));
+    }
+}
+
+#[test]
 fn a_saved_manifest_carries_the_offsets_and_the_hash_and_the_load_are_what_they_were() {
     let fixture = fat_support::Fixture::new(FilesystemKind::Fat16);
     let (volume, _) = offsets_of(fixture.image.clone());

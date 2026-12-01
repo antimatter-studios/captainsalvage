@@ -390,8 +390,7 @@ fn read_bitmap<D: BlockRead>(volume: &NtfsVolume<D>, geometry: &VolumeGeometry) 
     Ok(bitmap)
 }
 
-/// Reads the saved structures back into the facts the rest of the app uses.
-pub fn inspect(structures: &StructureCopy) -> Result<NtfsInspected> {
+fn snapshot_geometry(structures: &StructureCopy) -> Result<(BootParams, VolumeGeometry)> {
     let boot = parse_main(&structures.main)?;
     let geometry = geometry_of(&boot)?;
     let record_size = geometry.record_size as usize;
@@ -402,19 +401,41 @@ pub fn inspect(structures: &StructureCopy) -> Result<NtfsInspected> {
         "saved NTFS structures do not match the boot sector"
     );
     let total_clusters = u64::from(geometry.cluster_count) + FIRST_CLUSTER;
-    let allocation_known = !structures.is_unread("bitmap");
     ensure!(
-        !allocation_known || structures.bitmap.len() as u64 >= total_clusters.div_ceil(8),
+        structures.is_unread("bitmap")
+            || structures.bitmap.len() as u64 >= total_clusters.div_ceil(8),
         "saved $Bitmap is shorter than the volume needs"
     );
-    let backup_boot = match structures.backup.len() {
-        0 => None,
-        512 => parse_boot_sector(&structures.backup)
-            .ok()
-            .as_ref()
-            .map(NtfsBoot::from),
-        _ => bail!("saved NTFS backup boot sector has an unexpected length"),
+    ensure!(
+        matches!(structures.backup.len(), 0 | 512),
+        "saved NTFS backup boot sector has an unexpected length"
+    );
+    Ok((boot, geometry))
+}
+
+pub(super) fn snapshot_offsets(structures: &StructureCopy) -> [Option<u64>; 5] {
+    let Ok((boot, geometry)) = snapshot_geometry(structures) else {
+        return [Some(0), None, None, None, None];
     };
+    // The root holds records 0, 3 and 5 of $MFT, beginning at record 0.
+    [
+        Some(0),
+        (!structures.backup.is_empty()).then_some(geometry.volume_size),
+        None,
+        None,
+        boot.mft_lcn.checked_mul(boot.cluster_size),
+    ]
+}
+
+/// Reads the saved structures back into the facts the rest of the app uses.
+pub fn inspect(structures: &StructureCopy) -> Result<NtfsInspected> {
+    let (boot, geometry) = snapshot_geometry(structures)?;
+    let record_size = geometry.record_size as usize;
+    let allocation_known = !structures.is_unread("bitmap");
+    let backup_boot = parse_boot_sector(&structures.backup)
+        .ok()
+        .as_ref()
+        .map(NtfsBoot::from);
     let volume_record = inspect_file_record(
         0,
         structures.root[record_size..2 * record_size].to_vec(),
