@@ -239,11 +239,10 @@ fn the_layered_adapter_opens_scans_and_reads_the_pinned_ntfs_driver() {
     assert!(driver.read_node("/treasure.txt", 0, 32).is_err());
 }
 
-#[test]
-fn generic_driver_still_reads_exfat() {
+fn strict_exfat_image(nested: bool) -> Vec<u8> {
     use fs_exfat::fixtures::{
         bitmap_entry, entry_set, seal_boot, seal_entry_set, upcase_entry, upcase_table, Builder,
-        BITMAP_CLUSTER, ROOT_CLUSTER,
+        BITMAP_CLUSTER, CLUSTER, ROOT_CLUSTER,
     };
     use fs_exfat::primitives::{bitmap_location, BootSector, FAT_END};
     let mut builder = Builder::new();
@@ -265,20 +264,36 @@ fn generic_driver_still_reads_exfat() {
     let upcase = upcase_table(&words);
     let mut file_entry = entry_set("treasure.txt", false, 5, 8, true, true);
     file_entry.copy_within(12..16, 16);
-    let name_hash = "TREASURE.TXT"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .fold(0u16, |hash, byte| {
-            hash.rotate_right(1).wrapping_add(u16::from(byte))
-        });
-    file_entry[36..38].copy_from_slice(&name_hash.to_le_bytes());
+    let name_hash = |name: &str| {
+        name.to_ascii_uppercase()
+            .as_str()
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .fold(0u16, |hash, byte| {
+                hash.rotate_right(1).wrapping_add(u16::from(byte))
+            })
+    };
+    file_entry[36..38].copy_from_slice(&name_hash("treasure.txt").to_le_bytes());
     seal_entry_set(&mut file_entry);
+    let root_entry = if nested {
+        builder.allocate(6);
+        file_entry[40..48].copy_from_slice(&4u64.to_le_bytes());
+        seal_entry_set(&mut file_entry);
+        builder.directory(6, &[file_entry]);
+        let mut folder = entry_set("Archive", true, 6, CLUSTER as u64, true, true);
+        folder.copy_within(12..16, 16);
+        folder[36..38].copy_from_slice(&name_hash("Archive").to_le_bytes());
+        seal_entry_set(&mut folder);
+        folder
+    } else {
+        file_entry
+    };
     builder.directory(
         ROOT_CLUSTER,
         &[
             bitmap_entry(bitmap.first_cluster, bitmap.required_length),
             upcase_entry(4, &upcase),
-            file_entry,
+            root_entry,
         ],
     );
     builder.put(4, 0, &upcase);
@@ -290,7 +305,12 @@ fn generic_driver_still_reads_exfat() {
         }
         seal_boot(&mut builder.image[copy..copy + 12 * 512], 512);
     }
-    let driver = Driver::open(Image(Arc::new(Mutex::new(builder.image)))).unwrap();
+    builder.image
+}
+
+#[test]
+fn generic_driver_still_reads_exfat() {
+    let driver = Driver::open(Image(Arc::new(Mutex::new(strict_exfat_image(false))))).unwrap();
     assert_eq!(driver.geometry().format, "exFAT");
     let files = driver.root_directory().unwrap();
     let file = files
@@ -300,6 +320,32 @@ fn generic_driver_still_reads_exfat() {
     let mut output = [0; 8];
     assert_eq!(driver.read_file_at(file, 0, &mut output).unwrap(), 8);
     assert_eq!(&output, b"treasure");
+}
+
+#[test]
+fn filesystem_cat_streams_a_nested_exfat_file_with_a_valid_data_tail() {
+    let fixture = Fixture::new(&strict_exfat_image(true));
+    let cat = |path| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+            .args(["filesystem", "cat"])
+            .arg(&fixture.0)
+            .args(["--name", path])
+            .output()
+            .unwrap()
+    };
+    let file = cat("Archive/treasure.txt");
+    assert!(
+        file.status.success(),
+        "{}",
+        String::from_utf8_lossy(&file.stderr)
+    );
+    assert_eq!(file.stdout, b"trea\0\0\0\0");
+
+    for path in ["Archive", "Archive/missing.txt"] {
+        let output = cat(path);
+        assert!(!output.status.success(), "{path}");
+        assert!(output.stdout.is_empty(), "{path}");
+    }
 }
 
 #[test]
