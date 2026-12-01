@@ -15,7 +15,7 @@ use fs_exfat::primitives::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{BufWriter, Write};
+use std::io::{BufReader, BufWriter, ErrorKind, Read, Write};
 use std::path::Path;
 
 /// The manifest's file name, beside the copied bytes.
@@ -25,7 +25,7 @@ const MANIFEST_FILE: &str = "manifest.json";
 /// which every copy made before manifests was.
 const MANIFEST_VERSION: u32 = 2;
 
-const SNAPSHOT_WRITE_BYTES: usize = 1024 * 1024;
+const SNAPSHOT_IO_BYTES: usize = 1024 * 1024;
 
 /// The regions of a version 1 copy, in the order the structure hash covers them: file name and
 /// what the bytes are.
@@ -194,7 +194,7 @@ impl StructureCopy {
             let mut out =
                 fs::File::create(dir.join(file)).with_context(|| format!("creating {file}"))?;
             let mut region = Sha256::new();
-            for chunk in part.chunks(SNAPSHOT_WRITE_BYTES) {
+            for chunk in part.chunks(SNAPSHOT_IO_BYTES) {
                 out.write_all(chunk)
                     .with_context(|| format!("writing {file}"))?;
                 region.update(chunk);
@@ -229,59 +229,96 @@ impl StructureCopy {
     /// read as it is, never rewritten. One with a manifest must hold exactly the regions it
     /// names, each with the length and hash it records.
     pub fn load(dir: &Path) -> Option<Self> {
-        let manifest = match fs::read_to_string(dir.join(MANIFEST_FILE)) {
-            Ok(text) => serde_json::from_str::<StructureManifest>(&text).ok()?,
-            Err(_) => Self::version_one(dir)?,
-        };
-        if manifest.version > MANIFEST_VERSION {
-            return None;
-        }
-        let mut parts = Vec::new();
-        for (region, (file, _)) in manifest.regions.iter().zip(REGIONS_V1) {
-            if region.file != file {
-                return None;
-            }
-            let bytes = fs::read(dir.join(&region.file)).ok()?;
-            if bytes.len() as u64 != region.length || hex(&bytes) != region.sha256 {
-                return None;
-            }
-            parts.push(bytes);
-        }
-        if manifest.regions.len() != REGIONS_V1.len() {
-            return None;
-        }
-        let mut parts = parts.into_iter();
-        Some(Self {
-            main: parts.next()?,
-            backup: parts.next()?,
-            fat: parts.next()?,
-            bitmap: parts.next()?,
-            root: parts.next()?,
-            unread: manifest.unread,
-        })
+        Self::load_with_hash(dir).map(|(copy, _)| copy)
     }
 
-    /// The manifest a copy with only its five files has, worked out from the files.
-    fn version_one(dir: &Path) -> Option<StructureManifest> {
-        let regions = REGIONS_V1
-            .iter()
-            .map(|(file, what)| {
-                let bytes = fs::read(dir.join(file)).ok()?;
-                Some(Region {
-                    name: file.trim_end_matches(".bin").to_string(),
-                    file: (*file).to_string(),
-                    offset: None,
-                    length: bytes.len() as u64,
-                    sha256: hex(&bytes),
-                    what: (*what).to_string(),
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
-        Some(StructureManifest {
-            version: 1,
-            regions,
-            unread: Vec::new(),
-        })
+    pub(crate) fn load_with_hash(dir: &Path) -> Option<(Self, String)> {
+        let mut parts = Default::default();
+        let (hash, unread) = Self::scan(dir, Some(&mut parts))?;
+        let [main, backup, fat, bitmap, root] = parts;
+        Some((
+            Self {
+                main,
+                backup,
+                fat,
+                bitmap,
+                root,
+                unread,
+            },
+            hash,
+        ))
+    }
+
+    pub(crate) fn verifies_hash(dir: &Path, expected: &str) -> bool {
+        Self::scan(dir, None).is_some_and(|(hash, _)| hash == expected)
+    }
+
+    /// Validate and hash the same stream whether the caller needs the raw
+    /// regions or just their hash. Legacy snapshots have no per-region digest.
+    fn scan(
+        dir: &Path,
+        mut parts: Option<&mut [Vec<u8>; REGIONS_V1.len()]>,
+    ) -> Option<(String, Vec<Unread>)> {
+        let manifest: Option<StructureManifest> = match fs::File::open(dir.join(MANIFEST_FILE)) {
+            Ok(file) => Some(serde_json::from_reader(BufReader::new(file)).ok()?),
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(_) => return None,
+        };
+        if manifest.as_ref().is_some_and(|manifest| {
+            manifest.version > MANIFEST_VERSION
+                || !manifest
+                    .regions
+                    .iter()
+                    .map(|region| region.file.as_str())
+                    .eq(REGIONS_V1.iter().map(|(file, _)| *file))
+        }) {
+            return None;
+        }
+
+        let mut snapshot = Sha256::new();
+        let mut buffer = vec![0; SNAPSHOT_IO_BYTES];
+        for (index, (file, _)) in REGIONS_V1.into_iter().enumerate() {
+            let expected = manifest.as_ref().map(|manifest| &manifest.regions[index]);
+            let mut reader = fs::File::open(dir.join(file)).ok()?;
+            let length = reader.metadata().ok()?.len();
+            if expected.is_some_and(|region| region.length != length) {
+                return None;
+            }
+            let mut output = parts.as_deref_mut().map(|parts| &mut parts[index]);
+            if let Some(output) = &mut output {
+                output
+                    .try_reserve_exact(usize::try_from(length).ok()?)
+                    .ok()?;
+            }
+            let mut region = expected.map(|_| Sha256::new());
+            let mut remaining = length;
+            while remaining != 0 {
+                let count = remaining.min(buffer.len() as u64) as usize;
+                let chunk = &mut buffer[..count];
+                reader.read_exact(chunk).ok()?;
+                snapshot.update(&*chunk);
+                if let Some(region) = &mut region {
+                    region.update(&*chunk);
+                }
+                if let Some(output) = &mut output {
+                    output.extend_from_slice(chunk);
+                }
+                remaining -= count as u64;
+            }
+            // A shorter file fails read_exact above. A longer one must not
+            // silently pass verification with only its original prefix.
+            if !matches!(reader.read_exact(&mut buffer[..1]), Err(error) if error.kind() == ErrorKind::UnexpectedEof)
+            {
+                return None;
+            }
+            if let Some((expected, region)) = expected.zip(region) {
+                if hex_digest(&region.finalize()) != expected.sha256 {
+                    return None;
+                }
+            }
+        }
+        let unread = manifest.map_or_else(Vec::new, |manifest| manifest.unread);
+        Some((hex_digest(&snapshot.finalize()), unread))
     }
 }
 
@@ -530,7 +567,6 @@ pub fn compare_volume(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
     use std::process::Command;
 
     fn peak_rss_kib() -> u64 {
@@ -634,6 +670,69 @@ mod tests {
             output.status.success(),
             "snapshot writer failed: {}",
             String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn verifying_large_structure_snapshots_uses_bounded_extra_memory() {
+        const CHILD_DIR: &str = "CAPTAINSALVAGE_SNAPSHOT_READER_TEST_DIR";
+        const CHILD_FORMAT: &str = "CAPTAINSALVAGE_SNAPSHOT_READER_TEST_FORMAT";
+        const EXTRA_RSS_LIMIT_KIB: u64 = 32 * 1024;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let format = std::env::var(CHILD_FORMAT).unwrap();
+            let workspace = crate::workspace::Workspace::at(dir).unwrap();
+            let copy = large_fat32_copy();
+            let initial = workspace.check_baseline(&copy).unwrap();
+            assert!(initial.first_recording);
+            let manifest = workspace.dir().join("baseline").join(MANIFEST_FILE);
+            if format == "legacy" {
+                fs::remove_file(&manifest).unwrap();
+            }
+
+            let before = peak_rss_kib();
+            let verified = workspace
+                .check_baseline(&copy)
+                .expect("verify the saved snapshot");
+            let after = peak_rss_kib();
+            let growth = after.saturating_sub(before);
+            println!(
+                "reader_rss_kib format={format} before={before} after={after} growth={growth} sha256={}",
+                verified.baseline_hash
+            );
+            assert!(verified.unchanged && !verified.first_recording);
+            assert_eq!(verified.baseline_hash, initial.baseline_hash);
+            assert_eq!(verified.current_hash, verified.baseline_hash);
+            assert_eq!(manifest.exists(), format == "manifest");
+            assert!(
+                growth < EXTRA_RSS_LIMIT_KIB,
+                "{format} verification added {growth} KiB to peak RSS"
+            );
+            return;
+        }
+
+        let mut failures = Vec::new();
+        for format in ["legacy", "manifest"] {
+            let dir = folder(format);
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "changes::tests::verifying_large_structure_snapshots_uses_bounded_extra_memory",
+                    "--nocapture",
+                ])
+                .env(CHILD_DIR, &dir)
+                .env(CHILD_FORMAT, format)
+                .output()
+                .expect("run the isolated snapshot verifier");
+            fs::remove_dir_all(&dir).unwrap();
+            print!("{}", String::from_utf8_lossy(&output.stdout));
+            if !output.status.success() {
+                failures.push(String::from_utf8_lossy(&output.stderr).into_owned());
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "snapshot verification failed: {}",
+            failures.join("\n")
         );
     }
 
@@ -760,11 +859,7 @@ mod tests {
         after.sort();
         assert_eq!(before, after);
         assert!(!dir.join("manifest.json").exists());
-        assert_eq!(
-            StructureCopy::version_one(&dir).unwrap().version,
-            1,
-            "a copy with no manifest is version 1"
-        );
+        assert!(StructureCopy::verifies_hash(&dir, &copy.hash()));
         // The hash is the one recorded for the same bytes before manifests existed.
         let mut hasher = Sha256::new();
         for part in copy.parts() {
@@ -802,5 +897,31 @@ mod tests {
             None,
             "a manifest from a newer version is not guessed at"
         );
+    }
+
+    #[test]
+    fn checking_an_unchanged_volume_repairs_a_tampered_snapshot_of_either_format() {
+        for legacy in [true, false] {
+            let dir = folder(if legacy {
+                "repair-legacy"
+            } else {
+                "repair-manifest"
+            });
+            let workspace = crate::workspace::Workspace::at(&dir).unwrap();
+            let copy = copy();
+            workspace.check_baseline(&copy).unwrap();
+            let baseline = dir.join("baseline");
+            if legacy {
+                fs::remove_file(baseline.join(MANIFEST_FILE)).unwrap();
+            }
+
+            fs::write(baseline.join("fat.bin"), vec![9; copy.fat.len()]).unwrap();
+            assert!(workspace.baseline_copy().is_none());
+            let repaired = workspace.check_baseline(&copy).unwrap();
+            assert!(repaired.unchanged && !repaired.first_recording);
+            assert_eq!(repaired.baseline_hash, copy.hash());
+            assert_eq!(workspace.baseline_copy(), Some(copy));
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 }

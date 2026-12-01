@@ -28,6 +28,7 @@ use fs_exfat::primitives::{decode_timestamp, FAT_BAD, FAT_END, FIRST_CLUSTER};
 use rusqlite::types::ValueRef;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -700,11 +701,13 @@ impl Session {
         let copy = (!baseline.unchanged)
             .then(|| workspace.baseline_copy())
             .flatten();
-        let on_disk = copy.as_ref().map(|_| volume.structures.clone());
         let structures_from_baseline = copy.is_some();
-        let volume = match copy {
-            Some(copy) => Volume::from_structures(volume.source().clone(), copy)?,
-            None => volume,
+        let (volume, on_disk) = match copy {
+            Some(copy) => {
+                let (source, current) = volume.into_source_and_structures();
+                (Volume::from_structures(source, copy)?, Some(current))
+            }
+            None => (volume, None),
         };
         let database = MapDb::open(&workspace.database())?;
         let next_cluster = database
@@ -1032,7 +1035,7 @@ impl Session {
             .filter(|known| known.current_hash == check.current_hash)
         {
             Some(known)
-        } else if let Some(baseline) = self.workspace.baseline_copy() {
+        } else if let Some(baseline) = self.baseline_for_comparison(&check.baseline_hash) {
             let mut changes = crate::changes::compare_volume(
                 &baseline,
                 current,
@@ -1052,6 +1055,14 @@ impl Session {
             .lock()
             .map_err(|_| anyhow!("changes lock poisoned"))? = explained;
         Ok(())
+    }
+
+    /// Reuse the already verified baseline when it was used to open this volume.
+    fn baseline_for_comparison(&self, expected: &str) -> Option<Cow<'_, StructureCopy>> {
+        if self.structures_from_baseline && self.volume.structure_hash == expected {
+            return Some(Cow::Borrowed(&self.volume.structures));
+        }
+        self.workspace.baseline_copy().map(Cow::Owned)
     }
 
     /// The found files and folders that claimed any of `clusters`, with how many of them each.
