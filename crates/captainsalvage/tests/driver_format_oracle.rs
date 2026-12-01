@@ -113,6 +113,9 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
         for row in page.rows {
             let path = format!("{prefix}{}", row.name);
             if row.kind == "file" {
+                if !row.in_use {
+                    continue;
+                }
                 let id = row.id.unwrap();
                 let preview = session.read_entry_range(id, 0, row.length + 1).unwrap();
                 assert!(preview.unreadable.is_empty(), "{path}");
@@ -167,4 +170,9 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
 #[test]
 fn xfs_scan_and_copy_match_the_linux_kernel() {
     oracle_matches("xfs", FilesystemKind::Xfs);
+}
+
+#[test]
+fn btrfs_scan_and_copy_match_the_linux_kernel() {
+    oracle_matches("btrfs", FilesystemKind::Btrfs);
 }

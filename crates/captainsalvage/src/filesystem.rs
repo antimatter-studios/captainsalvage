@@ -46,6 +46,7 @@ pub enum FilesystemKind {
     /// EROFS, the read-only filesystem of images and Android partitions.
     Erofs,
     Xfs,
+    Btrfs,
 }
 
 impl fmt::Display for FilesystemKind {
@@ -60,28 +61,33 @@ impl fmt::Display for FilesystemKind {
             Self::Ext4 => "ext2/3/4",
             Self::Erofs => "EROFS",
             Self::Xfs => "XFS",
+            Self::Btrfs => "Btrfs",
         })
     }
 }
 
-/// How much of the start of a volume tells its filesystem: a driver's magic may lie past the first sector (an ext2/3/4
-/// superblock begins at byte 1024), so the callers that name a volume by its start read this much when the first sector
-/// does not name it.
-pub const HEAD_BYTES: usize = 2048;
+/// The furthest sector needed to identify a volume, including the first sector of the Btrfs superblock.
+pub const HEAD_BYTES: usize = 64 * 1024 + 512;
 
-/// The start of a volume: its first sector, and, when that names no filesystem, the bytes up to [`HEAD_BYTES`] if the source
-/// has them. A first sector that cannot be read is the error, once; a source that ends before [`HEAD_BYTES`] gives the sector.
+/// Reads progressively larger prefixes until one identifies the filesystem or the source ends.
 pub fn read_head<E: Into<anyhow::Error>>(
     mut read: impl FnMut(u64, &mut [u8]) -> std::result::Result<(), E>,
 ) -> Result<Vec<u8>> {
     let mut head = vec![0; 512];
     read(0, &mut head).map_err(Into::into)?;
-    if FilesystemKind::detect_boot_sector(&head).is_ok() || &head[3..11] == BITLOCKER_OEM_ID {
+    if &head[3..11] == BITLOCKER_OEM_ID {
         return Ok(head);
     }
-    let mut more = vec![0; HEAD_BYTES - 512];
-    if read(512, &mut more).is_ok() {
-        head.extend_from_slice(&more);
+    for end in [2048, HEAD_BYTES] {
+        if FilesystemKind::detect_boot_sector(&head).is_ok() {
+            break;
+        }
+        let offset = head.len();
+        head.resize(end, 0);
+        if read(offset as u64, &mut head[offset..]).is_err() {
+            head.truncate(offset);
+            break;
+        }
     }
     Ok(head)
 }
@@ -214,7 +220,7 @@ impl FilesystemKind {
     pub fn claims(self) -> Claims {
         match self {
             Self::Ntfs => Claims::RunList,
-            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs => Claims::Driver,
+            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs | Self::Btrfs => Claims::Driver,
             Self::Exfat | Self::Fat12 | Self::Fat16 | Self::Fat32 => Claims::Chain,
         }
     }
@@ -240,7 +246,7 @@ impl FilesystemKind {
                     capability("mount_block", Supported, "macOS is refused a mount of the volume while the app is open."),
                 ]
             }
-            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs => {
+            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs | Self::Btrfs => {
                 drivers::capability_table(self)
             }
             Self::Fat12 | Self::Fat16 | Self::Fat32 => {
@@ -938,7 +944,8 @@ mod tests {
             | FilesystemKind::Squashfs
             | FilesystemKind::Ext4
             | FilesystemKind::Erofs
-            | FilesystemKind::Xfs => {
+            | FilesystemKind::Xfs
+            | FilesystemKind::Btrfs => {
                 panic!("not a FAT variant")
             }
         };
@@ -978,7 +985,8 @@ mod tests {
             | FilesystemKind::Squashfs
             | FilesystemKind::Ext4
             | FilesystemKind::Erofs
-            | FilesystemKind::Xfs => {
+            | FilesystemKind::Xfs
+            | FilesystemKind::Btrfs => {
                 unreachable!()
             }
         }

@@ -420,7 +420,8 @@ pub fn find_entries(
         FilesystemKind::Squashfs
         | FilesystemKind::Ext4
         | FilesystemKind::Erofs
-        | FilesystemKind::Xfs => return Vec::new(),
+        | FilesystemKind::Xfs
+        | FilesystemKind::Btrfs => return Vec::new(),
     };
     let aligned = &data[..data.len() / 32 * 32];
     fs_fat32::directory::scan_directory(aligned, fat_kind)
