@@ -7,6 +7,7 @@
 //! files lost data. Nothing here reads or writes anything but the Mac's own copy.
 
 use crate::filesystem::{salvage, SalvageEntry as EntrySet};
+use crate::volume::Volume;
 use anyhow::{Context, Result};
 use fs_exfat::primitives;
 use fs_exfat::primitives::{
@@ -543,14 +544,54 @@ pub fn compare_volume(
     limits: Limits,
     last: u32,
 ) -> Result<StructureChanges> {
-    let before = salvage::inspect(baseline)?;
-    if before.kind.keeps_legacy_report_shape() {
+    compare_with_baseline(baseline, current, limits, last, None)
+}
+
+/// Compares against the already verified snapshot that was used to open this volume.
+pub(crate) fn compare_opened_baseline(
+    baseline: &Volume,
+    current: &StructureCopy,
+) -> Result<StructureChanges> {
+    compare_with_baseline(
+        &baseline.structures,
+        current,
+        baseline.limits(),
+        baseline.geometry.last_cluster_exclusive(),
+        Some(baseline),
+    )
+}
+
+fn compare_with_baseline(
+    baseline: &StructureCopy,
+    current: &StructureCopy,
+    limits: Limits,
+    last: u32,
+    opened: Option<&Volume>,
+) -> Result<StructureChanges> {
+    let inspection;
+    let (kind, geometry, fat, bitmap) = if let Some(volume) = opened {
+        (
+            volume.kind,
+            &volume.geometry,
+            volume.fat.as_slice(),
+            volume.bitmap.as_slice(),
+        )
+    } else {
+        inspection = salvage::inspect(baseline)?;
+        (
+            inspection.kind,
+            &inspection.geometry,
+            inspection.fat.as_slice(),
+            inspection.bitmap.as_slice(),
+        )
+    };
+    if kind.keeps_legacy_report_shape() {
         return Ok(compare(baseline, current, limits, last));
     }
     let after = salvage::inspect(current)?;
     // Inspection already produced bitmaps in the map's cluster numbering.
     let (written_clusters, freed_clusters) = bitmap_changes(
-        &before.bitmap,
+        bitmap,
         &after.bitmap,
         last,
         !baseline.is_unread("bitmap") && !current.is_unread("bitmap"),
@@ -563,13 +604,7 @@ pub fn compare_volume(
         written_clusters,
         freed_clusters,
         root_entries: entry_changes(
-            salvage::find_entries(
-                before.kind,
-                &before.geometry,
-                &before.fat,
-                &baseline.root,
-                baseline.root.len(),
-            ),
+            salvage::find_entries(kind, geometry, fat, &baseline.root, baseline.root.len()),
             salvage::find_entries(
                 after.kind,
                 &after.geometry,
@@ -911,6 +946,89 @@ mod tests {
         assert!(
             output.status.success(),
             "snapshot overlay failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn changed_fat_reload_reuses_the_open_baseline_allocation() {
+        use crate::session::Session;
+        use crate::source::FileSource;
+        use crate::workspace::Workspace;
+        use std::sync::Arc;
+
+        const CHILD_DIR: &str = "CAPTAINSALVAGE_CHANGED_FAT_RELOAD_TEST_DIR";
+        const FAT_BYTES: usize = 16 * 1024 * 1024;
+        const EXTRA_RSS_LIMIT_KIB: u64 = 90 * 1024;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let dir = Path::new(&dir);
+            let workspace = Workspace::at(dir.join("workspace")).unwrap();
+            let path = dir.join("volume.img");
+            let (baseline_hash, current_hash) = {
+                let mut copy = fat32_copy(FAT_BYTES, 2);
+                copy.fat.fill(0);
+                for table in copy.fat.chunks_exact_mut(FAT_BYTES) {
+                    table[..4].copy_from_slice(&0x0fff_fff8u32.to_le_bytes());
+                    table[4..12].copy_from_slice(&[0xff, 0xff, 0xff, 0x0f].repeat(2));
+                }
+                copy.root.fill(0);
+                let baseline = workspace.check_baseline(&copy).unwrap();
+                assert!(baseline.first_recording);
+                copy.fat[12..16].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+                copy.root[..11].copy_from_slice(b"NEW     TXT");
+                copy.root[11] = 0x20;
+                copy.root[26] = 3;
+                copy.root[28] = 1;
+
+                let boot = fs_fat32::BootSector::parse(&copy.main).unwrap();
+                let image = fs::File::create(&path).unwrap();
+                image.set_len(u64::from(boot.total_sectors) * 512).unwrap();
+                image.write_all_at(&copy.main, 0).unwrap();
+                image.write_all_at(&copy.backup, 512).unwrap();
+                image
+                    .write_all_at(&copy.fat, u64::from(boot.reserved_sectors) * 512)
+                    .unwrap();
+                image
+                    .write_all_at(&copy.root, u64::from(boot.first_data_sector) * 512)
+                    .unwrap();
+                (baseline.baseline_hash, copy.hash())
+            };
+            let source = Arc::new(FileSource::open(&path).unwrap());
+            let before = peak_rss_kib();
+            let session = Session::with_source(&path, source, workspace)
+                .expect("reload the image through its saved baseline");
+            let after = peak_rss_kib();
+            let growth = after.saturating_sub(before);
+            println!("reload_rss_kib before={before} after={after} growth={growth}");
+            assert_eq!(session.volume.structure_hash, baseline_hash);
+            let changes = session.structure_changes().unwrap().expect("changed FAT");
+            assert_eq!(changes.current_hash, current_hash);
+            assert_eq!(changes.fat_entries, 1);
+            assert_eq!(changes.written_clusters, [3]);
+            assert_eq!(changes.root_entries.len(), 1);
+            assert!(changes.root_entries[0].name.eq_ignore_ascii_case("NEW.TXT"));
+            assert!(
+                growth < EXTRA_RSS_LIMIT_KIB,
+                "changed FAT reload added {growth} KiB to peak RSS"
+            );
+            return;
+        }
+
+        let dir = folder("bounded-fresh-reload");
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "changes::tests::changed_fat_reload_reuses_the_open_baseline_allocation",
+                "--nocapture",
+            ])
+            .env(CHILD_DIR, &dir)
+            .output()
+            .expect("run the isolated changed FAT reload");
+        fs::remove_dir_all(&dir).unwrap();
+        print!("{}", String::from_utf8_lossy(&output.stdout));
+        assert!(
+            output.status.success(),
+            "changed reload failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
