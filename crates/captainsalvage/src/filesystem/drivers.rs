@@ -428,9 +428,25 @@ const EROFS: RegisteredDriver = RegisteredDriver::layered::<fs_erofs::layers::Er
 /// Where an EROFS superblock, and so its magic, begins.
 const EROFS_MAGIC_OFFSET: usize = 1024;
 
+const XFS: RegisteredDriver = RegisteredDriver::layered::<fs_xfs::layers::XfsVolume>(
+    FilesystemKind::Xfs,
+    "xfs",
+    &[(0, b"XFSB")],
+    || {
+        GenericVolume::<fs_xfs::layers::XfsVolume>::open_for_salvage(Arc::new(Prefix {
+            bytes: Vec::new(),
+            size: 0,
+        }))
+        .and_then(|volume| volume.support())
+        .expect("XFS reports its capabilities without a superblock")
+        .salvage
+    },
+    2,
+);
+
 /// Every driver the engine reads through the layers.
 pub fn registry() -> &'static [RegisteredDriver] {
-    &[SQUASHFS, EXT4, EROFS]
+    &[SQUASHFS, EXT4, EROFS, XFS]
 }
 
 /// The driver whose volumes begin with these bytes (the first 2048 of a source, or what a saved copy holds of them).

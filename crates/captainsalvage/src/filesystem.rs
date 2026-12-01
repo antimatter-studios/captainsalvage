@@ -45,6 +45,7 @@ pub enum FilesystemKind {
     Ext4,
     /// EROFS, the read-only filesystem of images and Android partitions.
     Erofs,
+    Xfs,
 }
 
 impl fmt::Display for FilesystemKind {
@@ -58,6 +59,7 @@ impl fmt::Display for FilesystemKind {
             Self::Squashfs => "SquashFS",
             Self::Ext4 => "ext2/3/4",
             Self::Erofs => "EROFS",
+            Self::Xfs => "XFS",
         })
     }
 }
@@ -212,7 +214,7 @@ impl FilesystemKind {
     pub fn claims(self) -> Claims {
         match self {
             Self::Ntfs => Claims::RunList,
-            Self::Squashfs | Self::Ext4 | Self::Erofs => Claims::Driver,
+            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs => Claims::Driver,
             Self::Exfat | Self::Fat12 | Self::Fat16 | Self::Fat32 => Claims::Chain,
         }
     }
@@ -238,7 +240,9 @@ impl FilesystemKind {
                     capability("mount_block", Supported, "macOS is refused a mount of the volume while the app is open."),
                 ]
             }
-            Self::Squashfs | Self::Ext4 | Self::Erofs => drivers::capability_table(self),
+            Self::Squashfs | Self::Ext4 | Self::Erofs | Self::Xfs => {
+                drivers::capability_table(self)
+            }
             Self::Fat12 | Self::Fat16 | Self::Fat32 => {
                 let fat = drivers::DriverRows::new(fs_fat32::layers::salvage_capabilities());
                 vec![
@@ -933,7 +937,8 @@ mod tests {
             | FilesystemKind::Ntfs
             | FilesystemKind::Squashfs
             | FilesystemKind::Ext4
-            | FilesystemKind::Erofs => {
+            | FilesystemKind::Erofs
+            | FilesystemKind::Xfs => {
                 panic!("not a FAT variant")
             }
         };
@@ -972,7 +977,8 @@ mod tests {
             | FilesystemKind::Ntfs
             | FilesystemKind::Squashfs
             | FilesystemKind::Ext4
-            | FilesystemKind::Erofs => {
+            | FilesystemKind::Erofs
+            | FilesystemKind::Xfs => {
                 unreachable!()
             }
         }

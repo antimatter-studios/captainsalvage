@@ -353,26 +353,26 @@ means the feature does not exist for that filesystem (FAT has no alternate data 
 not the same as **Missing**, which exists but is not done yet. NTFS has its own section below.
 
 <!-- capabilities:start -->
-| Feature | exFAT | FAT12, FAT16, FAT32 | NTFS | SquashFS | ext2/3/4 | EROFS |
-|---|---|---|---|---|---|---|
-| Open | Supported | Supported | Supported | Supported | Supported | Supported |
-| Scan | Supported | Supported | Supported | Limited | Supported | Limited |
-| Map | Supported | Supported | Supported | Limited | Limited | Limited |
-| Browse | Supported | Supported | Supported | Supported | Supported | Supported |
-| Preview | Limited | Limited | Limited | Limited | Limited | Limited |
-| Resume | Supported | Supported | Supported | Supported | Supported | Supported |
-| Baseline copy | Supported | Supported | Supported | Supported | Supported | Supported |
-| File tests | Supported | Supported | Limited | Supported | Supported | Supported |
-| Disk Rebuilds | Supported | Supported | Supported | Limited | Supported | Supported |
-| Copy out | Limited | Limited | Supported | Limited | Supported | Limited |
-| Mount block | Supported | Supported | Limited | Missing | Missing | Missing |
-| Named streams | Not offered | Not offered | Limited | Not offered | Not offered | Not offered |
-| Hard links | Not offered | Not offered | Supported | Not offered | Not offered | Not offered |
-| Attribute lists | Not offered | Not offered | Missing | Not offered | Not offered | Not offered |
-| Compression | Not offered | Not offered | Supported | Not offered | Not offered | Not offered |
-| Encryption | Not offered | Not offered | Missing | Not offered | Not offered | Not offered |
-| Journal | Not offered | Not offered | Missing | Not offered | Not offered | Not offered |
-| Large volumes | Not offered | Not offered | Limited | Not offered | Not offered | Not offered |
+| Feature | exFAT | FAT12, FAT16, FAT32 | NTFS | SquashFS | ext2/3/4 | EROFS | XFS |
+|---|---|---|---|---|---|---|---|
+| Open | Supported | Supported | Supported | Supported | Supported | Supported | Supported |
+| Scan | Supported | Supported | Supported | Limited | Supported | Limited | Supported |
+| Map | Supported | Supported | Supported | Limited | Limited | Limited | Limited |
+| Browse | Supported | Supported | Supported | Supported | Supported | Supported | Supported |
+| Preview | Limited | Limited | Limited | Limited | Limited | Limited | Limited |
+| Resume | Supported | Supported | Supported | Supported | Supported | Supported | Supported |
+| Baseline copy | Supported | Supported | Supported | Supported | Supported | Supported | Supported |
+| File tests | Supported | Supported | Limited | Supported | Supported | Supported | Supported |
+| Disk Rebuilds | Supported | Supported | Supported | Limited | Supported | Supported | Limited |
+| Copy out | Limited | Limited | Supported | Limited | Supported | Limited | Limited |
+| Mount block | Supported | Supported | Limited | Missing | Missing | Missing | Missing |
+| Named streams | Not offered | Not offered | Limited | Not offered | Not offered | Not offered | Not offered |
+| Hard links | Not offered | Not offered | Supported | Not offered | Not offered | Not offered | Not offered |
+| Attribute lists | Not offered | Not offered | Missing | Not offered | Not offered | Not offered | Not offered |
+| Compression | Not offered | Not offered | Supported | Not offered | Not offered | Not offered | Not offered |
+| Encryption | Not offered | Not offered | Missing | Not offered | Not offered | Not offered | Not offered |
+| Journal | Not offered | Not offered | Missing | Not offered | Not offered | Not offered | Not offered |
+| Large volumes | Not offered | Not offered | Limited | Not offered | Not offered | Not offered | Not offered |
 
 **exFAT**
 
@@ -442,6 +442,20 @@ not the same as **Missing**, which exists but is not done yet. NTFS has its own 
 - File tests (Supported): File formats are walked through the bytes the driver reads.
 - Disk Rebuilds (Supported): A rebuild is a plan of ranges of the source. A Disk Rebuild gathers the folders and files the scan found (a file the disk lost the name of can be named by an accepted entry) and copies them out at their rebuilt paths. A file's storage is the driver's walk of it, so a Disk Rebuild cannot replace it with a list of clusters. A link is read by its path in the volume's own namespace, so one whose folders are lost cannot be copied.
 - Copy out (Limited): A file is rebuilt from the storage it claims, and a range that cannot be read is zeros, marked in the report. The driver lacks deleted-extents.
+- Mount block (Missing): macOS does not mount this filesystem, so there is nothing to block.
+
+**XFS**
+
+- Open (Supported): The volume opens for salvage, from a backup of its geometry when the first is damaged.
+- Scan (Supported): Every record is found, live, deleted or damaged, and damaged ones are kept as evidence.
+- Map (Limited): The driver gives no allocation, so every cluster of the map is allocation unknown, which is not free and not in use. Content and ownership layers.
+- Browse (Supported): The folder tree is rebuilt from the parent claims of the records. A symbolic link is listed as a file that holds its target, and a special file as an empty one.
+- Preview (Limited): Bytes are read through the driver, which decodes compressed blocks and fragment tails. A range that cannot be read is marked, as for the other filesystems.
+- Resume (Supported): A paused or interrupted scan continues from where it was.
+- Baseline copy (Supported): The volume's first structures (its superblock) are hashed and kept; changes are explained.
+- File tests (Supported): File formats are walked through the bytes the driver reads.
+- Disk Rebuilds (Limited): A rebuild is a plan of ranges of the source. The driver lacks cluster-steps. A Disk Rebuild gathers the folders and files the scan found (a file the disk lost the name of can be named by an accepted entry) and copies them out at their rebuilt paths. A file's storage is the driver's walk of it, so a Disk Rebuild cannot replace it with a list of clusters. A link is read by its path in the volume's own namespace, so one whose folders are lost cannot be copied.
+- Copy out (Limited): A file is rebuilt from the storage it claims, and a range that cannot be read is zeros, marked in the report. The driver lacks deleted-extents, encoded-extents.
 - Mount block (Missing): macOS does not mount this filesystem, so there is nothing to block.
 <!-- capabilities:end -->
 
@@ -590,6 +604,10 @@ What was checked against something that is not this app:
   - **Copy.** What the app copies is, byte for byte, what Windows hashed, and the files Windows
     lists with no bytes are copied empty.
   - **Not written.** The image's hash is the same afterwards and the baseline check agrees.
+- **mkfs.xfs and the Linux kernel's XFS driver**, in the same VM. The engine opens and scans a
+  kernel-written image, then compares the folder paths, preview bytes and copied files with what the
+  kernel reports. The fixture includes a sparse file.
+
 
   What the app does not do, as these volumes show it, is pinned in the test by an issue each, and
   the test fails if one of them stops being true: content of alternate streams is not read by the
@@ -1239,6 +1257,7 @@ The libraries the app names itself:
 | `rust-fs-fat32` | 0.1.0 | MIT | captainsalvage |
 | `rust-fs-ntfs` | 0.11.0 | MIT OR Apache-2.0 | captainsalvage |
 | `rust-fs-squashfs` | 0.4.0 | MIT | captainsalvage |
+| `rust-fs-xfs` | 0.14.2 | MIT | captainsalvage |
 | `ruzstd` | 0.9.1 | MIT | captainsalvage |
 | `serde` | 1.0.229 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |

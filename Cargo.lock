@@ -385,6 +385,7 @@ dependencies = [
  "rust-fs-fat32",
  "rust-fs-ntfs",
  "rust-fs-squashfs",
+ "rust-fs-xfs",
  "ruzstd 0.9.1",
  "serde",
  "serde_json",
@@ -3319,6 +3320,16 @@ dependencies = [
  "rust-fs-core",
  "rust-lzo1x",
  "ruzstd 0.8.3",
+ "serde",
+]
+
+[[package]]
+name = "rust-fs-xfs"
+version = "0.14.2"
+source = "git+https://github.com/antimatter-studios/rust-fs-xfs?rev=6faf6edba549fa73ff6c9cb26adcfac9a4d48785#6faf6edba549fa73ff6c9cb26adcfac9a4d48785"
+dependencies = [
+ "crc32c",
+ "rust-fs-core",
  "serde",
 ]
 

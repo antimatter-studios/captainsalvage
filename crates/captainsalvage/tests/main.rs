@@ -15,6 +15,7 @@ mod driver_erofs;
 mod driver_ext4;
 mod driver_registry;
 mod driver_scan;
+mod driver_xfs;
 mod exfat_folder_clusters;
 mod exfat_valid_length;
 mod fat;

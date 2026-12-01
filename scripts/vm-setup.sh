@@ -14,15 +14,16 @@ if ! modinfo -k "$running" ntfs3 >/dev/null 2>&1 || ! modprobe ntfs3; then
     exit 1
 fi
 apt-get update -qq
-apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils
+apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils xfsprogs
 modprobe loop || true
 modprobe vfat || true
 modprobe exfat || true
 modprobe squashfs || true
-for filesystem in vfat exfat squashfs; do
+modprobe xfs || true
+for filesystem in vfat exfat squashfs xfs; do
     grep -qw "$filesystem" /proc/filesystems || { echo "vm-setup: running kernel $running has no $filesystem driver" >&2; exit 1; }
 done
-for tool in mkntfs ntfsfix ntfsls ntfscat ntfsinfo mkfs.fat fsck.fat mkfs.exfat fsck.exfat mcopy sfdisk mksquashfs unsquashfs; do
+for tool in mkntfs ntfsfix ntfsls ntfscat ntfsinfo mkfs.fat fsck.fat mkfs.exfat fsck.exfat mcopy sfdisk mksquashfs unsquashfs mkfs.xfs; do
     command -v "$tool" >/dev/null || { echo "vm-setup: $tool is missing after installing its package" >&2; exit 1; }
 done
 echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | head -1)"
