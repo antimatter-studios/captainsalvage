@@ -363,8 +363,8 @@ not the same as **Missing**, which exists but is not done yet. NTFS has its own 
 | Resume | Supported | Supported | Supported | Supported | Supported | Supported |
 | Baseline copy | Supported | Supported | Supported | Supported | Supported | Supported |
 | File tests | Supported | Supported | Limited | Supported | Supported | Supported |
-| Disk Rebuilds | Supported | Supported | Limited | Limited | Supported | Supported |
-| Copy out | Limited | Limited | Limited | Limited | Supported | Limited |
+| Disk Rebuilds | Supported | Supported | Supported | Limited | Supported | Supported |
+| Copy out | Limited | Limited | Supported | Limited | Supported | Limited |
 | Mount block | Supported | Supported | Limited | Missing | Missing | Missing |
 | Named streams | Not offered | Not offered | Limited | Not offered | Not offered | Not offered |
 | Hard links | Not offered | Not offered | Supported | Not offered | Not offered | Not offered |

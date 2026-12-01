@@ -473,6 +473,15 @@ pub(super) fn exfat_capabilities() -> Capabilities {
     .capabilities()
 }
 
+/// The pinned NTFS adapter declares its capabilities independently of the boot sector.
+pub(super) fn ntfs_capabilities() -> Capabilities {
+    fs_ntfs::layers::NtfsAdapter::from_source(&Prefix {
+        bytes: Vec::new(),
+        size: 0,
+    })
+    .capabilities()
+}
+
 /// A driver's rows, for a table whose reasons are the app's own.
 pub(super) struct DriverRows(Vec<DerivedCapability>);
 
