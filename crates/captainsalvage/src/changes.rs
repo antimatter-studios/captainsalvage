@@ -959,7 +959,6 @@ mod tests {
 
         const CHILD_DIR: &str = "CAPTAINSALVAGE_CHANGED_FAT_RELOAD_TEST_DIR";
         const FAT_BYTES: usize = 16 * 1024 * 1024;
-        const EXTRA_RSS_LIMIT_KIB: u64 = 90 * 1024;
         if let Some(dir) = std::env::var_os(CHILD_DIR) {
             let dir = Path::new(&dir);
             let workspace = Workspace::at(dir.join("workspace")).unwrap();
@@ -994,10 +993,12 @@ mod tests {
                 (baseline.baseline_hash, copy.hash())
             };
             let source = Arc::new(FileSource::open(&path).unwrap());
+            let decodes_before = salvage::fat_decode_calls();
             let before = peak_rss_kib();
             let session = Session::with_source(&path, source, workspace)
                 .expect("reload the image through its saved baseline");
             let after = peak_rss_kib();
+            let decodes = salvage::fat_decode_calls() - decodes_before;
             let growth = after.saturating_sub(before);
             println!("reload_rss_kib before={before} after={after} growth={growth}");
             assert_eq!(session.volume.structure_hash, baseline_hash);
@@ -1007,9 +1008,11 @@ mod tests {
             assert_eq!(changes.written_clusters, [3]);
             assert_eq!(changes.root_entries.len(), 1);
             assert!(changes.root_entries[0].name.eq_ignore_ascii_case("NEW.TXT"));
+            // The current capture, the two volume opens and the current comparison
+            // each decode the FAT. The comparison can reuse the saved volume's decode.
             assert!(
-                growth < EXTRA_RSS_LIMIT_KIB,
-                "changed FAT reload added {growth} KiB to peak RSS"
+                decodes <= 4,
+                "changed FAT reload decoded the table {decodes} times"
             );
             return;
         }

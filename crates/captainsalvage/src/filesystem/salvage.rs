@@ -114,8 +114,20 @@ fn active_fat<'a>(boot: &FatBoot, bytes: &'a [u8]) -> Result<&'a [u8]> {
         .context("saved FAT does not contain the active table")
 }
 
+#[cfg(test)]
+thread_local! {
+    static FAT_DECODE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn fat_decode_calls() -> usize {
+    FAT_DECODE_CALLS.get()
+}
+
 fn decode_fat(boot: &FatBoot, bytes: &[u8]) -> Result<Vec<u32>> {
     let active = active_fat(boot, bytes)?;
+    #[cfg(test)]
+    FAT_DECODE_CALLS.set(FAT_DECODE_CALLS.get() + 1);
     (0..boot.cluster_count + 2)
         .map(|cluster| {
             let raw = fs_fat32::primitives::decode_fat_entry(boot.kind, active, cluster)?;
