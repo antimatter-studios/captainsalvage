@@ -13,15 +13,13 @@ pub(crate) mod ntfs_salvage;
 pub mod probe;
 pub(crate) mod salvage;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
+use fs_core::layers::{FileAPI, NodeKind};
 use fs_core::BlockRead;
-// The FAT driver's own file trait is deprecated for `fs_core::layers::FileAPI` and goes in its next release. The generic
-// adapter over those layers (`filesystem::generic`) is what replaces its use here; until then it is the one thing read
-// through it, the root directory and the open of an entry.
-#[allow(deprecated)]
-use fs_fat32::file::FileAPI as FatFileAPI;
+use generic::GenericVolume;
 use serde::Serialize;
 use std::fmt;
+use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_VOLUME_ID: AtomicU64 = AtomicU64::new(1);
@@ -394,7 +392,7 @@ pub fn capabilities_markdown() -> String {
 #[derive(Clone)]
 enum DriverEntry {
     Exfat(fs_exfat::directory::DirectoryEntry),
-    Fat(fs_fat32::directory::DirectoryEntry),
+    Fat(fs_fat32::layers::FatNode),
 }
 
 #[derive(Clone)]
@@ -413,7 +411,7 @@ impl<T: BlockRead> DriverDevice for T {}
 
 enum DriverVolume<Device: DriverDevice> {
     Exfat(Box<fs_exfat::volume::Volume<std::sync::Arc<Device>>>),
-    Fat(fs_fat32::Volume<std::sync::Arc<Device>>),
+    Fat(GenericVolume<fs_fat32::Volume<std::sync::Arc<Device>>>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -708,7 +706,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
             bail!("NTFS has no clusters of links to follow: read it through the NTFS driver adapter, filesystem::driver::Driver");
         }
         let volume =
-            fs_fat32::Volume::open(std::sync::Arc::clone(&device)).context("opening FAT volume")?;
+            GenericVolume::open(std::sync::Arc::clone(&device)).context("opening FAT volume")?;
         Ok(Self {
             kind,
             volume_id: NEXT_VOLUME_ID.fetch_add(1, Ordering::Relaxed),
@@ -725,7 +723,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
         match &self.driver {
             DriverVolume::Exfat(_) => FilesystemDetails::Exfat,
             DriverVolume::Fat(volume) => {
-                let boot = volume.boot();
+                let boot = volume.volume().boot();
                 FilesystemDetails::Fat {
                     variant: self.kind.to_string(),
                     bytes_per_sector: boot.bytes_per_sector,
@@ -762,7 +760,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
                 }
             }
             DriverVolume::Fat(volume) => {
-                let boot = volume.boot();
+                let boot = volume.volume().boot();
                 VolumeGeometry {
                     volume_serial: boot.volume_serial,
                     root_cluster: boot.root_cluster,
@@ -798,7 +796,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
     pub fn cluster_offset(&self, cluster: u32) -> Result<u64> {
         match &self.driver {
             DriverVolume::Exfat(volume) => Ok(volume.boot().cluster_offset(cluster)?),
-            DriverVolume::Fat(volume) => Ok(volume.cluster_offset(cluster)?),
+            DriverVolume::Fat(volume) => Ok(volume.volume().cluster_offset(cluster)?),
         }
     }
 
@@ -811,7 +809,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
                 fs_exfat::metadata::FatEntry::End => SalvageFatEntry::End,
                 fs_exfat::metadata::FatEntry::Bad => SalvageFatEntry::Bad,
             }),
-            DriverVolume::Fat(volume) => Ok(match volume.fat_value(cluster)? {
+            DriverVolume::Fat(volume) => Ok(match volume.volume().fat_value(cluster)? {
                 fs_fat32::primitives::FatValue::Free => SalvageFatEntry::Free,
                 fs_fat32::primitives::FatValue::Next(next) => SalvageFatEntry::Next(next),
                 fs_fat32::primitives::FatValue::EndOfChain => SalvageFatEntry::End,
@@ -850,7 +848,7 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
     pub fn is_allocated(&self, cluster: u32) -> Result<bool> {
         match &self.driver {
             DriverVolume::Exfat(volume) => Ok(volume.bitmap().allocated(cluster)?),
-            DriverVolume::Fat(volume) => Ok(volume.fat_entry_raw(cluster)? != 0),
+            DriverVolume::Fat(volume) => Ok(volume.volume().fat_entry_raw(cluster)? != 0),
         }
     }
 
@@ -875,16 +873,15 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
                     driver_entry: DriverEntry::Exfat(entry),
                 })
                 .collect()),
-            #[allow(deprecated)]
             DriverVolume::Fat(volume) => Ok(volume
-                .root_directory()?
+                .list("/")?
                 .into_iter()
                 .map(|entry| FileEntry {
-                    name: entry.name.clone(),
-                    size: u64::from(entry.size),
-                    is_directory: entry.attributes & 0x10 != 0,
+                    name: entry.name,
+                    size: entry.size,
+                    is_directory: entry.kind == NodeKind::Directory,
                     volume_id: self.volume_id,
-                    driver_entry: DriverEntry::Fat(entry),
+                    driver_entry: DriverEntry::Fat(entry.node),
                 })
                 .collect()),
         }
@@ -899,14 +896,35 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
             (DriverVolume::Exfat(volume), DriverEntry::Exfat(driver_entry)) => {
                 Ok(volume.open_file(driver_entry)?.read_at(offset, output)?)
             }
-            (DriverVolume::Fat(volume), DriverEntry::Fat(driver_entry)) =>
-            {
-                #[allow(deprecated)]
-                Ok(fs_fat32::file::FileAPI::open_file(volume, driver_entry)?
-                    .read_at(offset, output)?)
+            (DriverVolume::Fat(volume), DriverEntry::Fat(node)) => {
+                Ok(FileAPI::read_at(volume.volume(), node, offset, output)?)
             }
             _ => bail!("file entry belongs to a different filesystem driver"),
         }
+    }
+
+    pub(crate) fn copy_file_to(&self, path: &str, sink: &mut dyn Write) -> Result<()> {
+        if let DriverVolume::Fat(volume) = &self.driver {
+            volume.copy_exact_file_to(path, sink)?;
+            return Ok(());
+        }
+        let files = self.root_directory()?;
+        let file = files
+            .iter()
+            .find(|file| file.name == path && !file.is_directory)
+            .context("file not found in root directory")?;
+        let mut offset = 0;
+        let mut buffer = vec![0; 64 * 1024];
+        while offset < file.size {
+            let count = self.read_file_at(file, offset, &mut buffer)?;
+            ensure!(
+                count > 0,
+                "file ended before declared size at byte {offset}"
+            );
+            sink.write_all(&buffer[..count])?;
+            offset += count as u64;
+        }
+        Ok(())
     }
 }
 

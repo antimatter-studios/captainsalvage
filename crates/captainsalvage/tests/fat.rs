@@ -1019,6 +1019,52 @@ fn fat_damaged_links_stop_without_reading_invalid_clusters() {
 }
 
 #[test]
+fn filesystem_cat_streams_nested_fat_files() {
+    use std::process::Command;
+
+    for kind in [
+        FilesystemKind::Fat12,
+        FilesystemKind::Fat16,
+        FilesystemKind::Fat32,
+    ] {
+        let fixture = Fixture::new(kind);
+        let workspace = workspace(&format!("cat-{kind}"));
+        let image = workspace.dir().join("source.img");
+        std::fs::write(&image, &fixture.image).unwrap();
+        let cat = |path| {
+            Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+                .args(["filesystem", "cat"])
+                .arg(&image)
+                .args(["--name", path])
+                .output()
+                .unwrap()
+        };
+        let root = cat("Captain log.txt");
+        let wrong_case = cat("captain log.txt");
+        let nested = cat("ARCHIVE/CHILD.TXT");
+        let directory = cat("ARCHIVE");
+        std::fs::remove_file(image).unwrap();
+
+        assert!(
+            root.status.success(),
+            "{kind}: {}",
+            String::from_utf8_lossy(&root.stderr)
+        );
+        assert_eq!(root.stdout, fixture.contents, "{kind}");
+        assert!(!wrong_case.status.success(), "{kind}");
+        assert!(wrong_case.stdout.is_empty(), "{kind}");
+        assert!(
+            nested.status.success(),
+            "{kind}: {}",
+            String::from_utf8_lossy(&nested.stderr)
+        );
+        assert_eq!(nested.stdout, b"child bytes", "{kind}");
+        assert!(!directory.status.success(), "{kind}");
+        assert!(directory.stdout.is_empty(), "{kind}");
+    }
+}
+
+#[test]
 fn branded_cli_scans_fat_images_with_an_isolated_home() {
     use std::process::Command;
     for kind in [
