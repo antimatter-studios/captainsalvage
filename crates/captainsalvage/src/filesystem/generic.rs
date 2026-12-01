@@ -81,6 +81,12 @@ where
     <V as PrimitiveAPI>::Adapter: SalvageAdapter,
     <V as PrimitiveAPI>::Adapter: Sized,
 {
+    /// Opens the volume with its live file namespace.
+    pub(crate) fn open(source: <V as OpenVolume>::Source) -> Result<Self> {
+        let volume = V::open(source).map_err(|error| anyhow!("{error}"))?;
+        Ok(Self { volume })
+    }
+
     /// Opens the volume with only what salvage needs, so damage below the geometry does not refuse it.
     pub fn open_for_salvage(source: <V as OpenVolume>::Source) -> Result<Self> {
         let volume = V::open_for_salvage(source).map_err(|error| anyhow!("{error}"))?;
@@ -220,9 +226,19 @@ where
             .lookup(path)
             .map_err(|error| anyhow!("{error}"))
             .with_context(|| format!("looking up {path}"))?;
+        self.copy_node_to(&file, path, sink)
+    }
+
+    /// Stream a file whose driver has already resolved its path to a node.
+    pub(crate) fn copy_node_to(
+        &self,
+        file: &V::Node,
+        path: &str,
+        sink: &mut dyn std::io::Write,
+    ) -> Result<u64> {
         let metadata = self
             .volume
-            .metadata(&file)
+            .metadata(file)
             .map_err(|error| anyhow!("{error}"))
             .with_context(|| format!("reading metadata for {path}"))?;
         ensure!(
@@ -230,7 +246,7 @@ where
             "{path} is not a regular file"
         );
         self.volume
-            .copy_to(&file, sink)
+            .copy_to(file, sink)
             .map_err(|error| anyhow!("{error}"))
             .with_context(|| format!("reading {path}"))
     }
