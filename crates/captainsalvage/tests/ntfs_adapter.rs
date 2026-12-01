@@ -100,6 +100,65 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn filesystem_cat_streams_a_nested_ntfs_file() {
+    let (image, _, _) = ntfs(b"root payload");
+    let volume = Volume::open_writable(image.clone()).unwrap();
+    volume.create_directory("/", "Docs").unwrap();
+    volume.create_file("/Docs", "Note.txt").unwrap();
+    volume
+        .write_file_at("/Docs/Note.txt", 0, b"nested payload")
+        .unwrap();
+    for (name, data) in [("STRASSE.TXT", b"first"), ("Straße.txt", b"other")] {
+        volume.create_file("/Docs", name).unwrap();
+        volume
+            .write_file_at(&format!("/Docs/{name}"), 0, data)
+            .unwrap();
+    }
+    let fixture = Fixture::new(&image.0.lock().unwrap());
+
+    let cat = |path| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+            .args(["filesystem", "cat"])
+            .arg(&fixture.0)
+            .args(["--name", path])
+            .output()
+            .unwrap()
+    };
+    let root = cat("treasure.txt");
+    assert!(
+        root.status.success(),
+        "{}",
+        String::from_utf8_lossy(&root.stderr)
+    );
+    assert_eq!(root.stdout, b"root payload");
+
+    let boot = cat("$Boot");
+    assert!(
+        boot.status.success(),
+        "{}",
+        String::from_utf8_lossy(&boot.stderr)
+    );
+    assert_eq!(boot.stdout.get(3..11), Some(b"NTFS    ".as_slice()));
+
+    let nested = cat("docs/NOTE.TXT");
+    assert!(
+        nested.status.success(),
+        "{}",
+        String::from_utf8_lossy(&nested.stderr)
+    );
+    assert_eq!(nested.stdout, b"nested payload");
+
+    let distinct = cat("Docs/Straße.txt");
+    assert!(distinct.status.success());
+    assert_eq!(distinct.stdout, b"other");
+
+    let folder = cat("Docs");
+    assert!(!folder.status.success());
+    assert!(folder.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&folder.stderr).contains("cannot open a directory as a file"));
+}
+
+#[test]
 fn generic_driver_reads_ntfs_without_fabricating_fat_geometry() {
     let (image, _, _) = ntfs(b"treasure");
     let before = image.0.lock().unwrap().clone();

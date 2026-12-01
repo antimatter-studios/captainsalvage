@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 const USAGE: &str = "usage: captainsalvage filesystem <list|cat|capabilities|ntfs-record|ntfs-stream|journal> SOURCE [--start BYTES --length BYTES]\n\
 capabilities: what is supported, limited or missing for the filesystem the boot sector names\n\
-cat: --name ROOT_FILENAME (or a root-relative regular file path on EROFS)\n\
+cat: --name ROOT_FILENAME (or a root-relative regular file path on EROFS and NTFS)\n\
 ntfs-record and ntfs-stream: --record-offset BYTES [--record-size 1024 --sector-size 512]\n\
 ntfs-stream: --attribute INDEX --cluster-size BYTES\n\
 journal: NTFS change journal and $LogFile evidence, read only, as JSON: [--from-usn USN --usn-bytes BYTES --from-lsn LSN --log-records COUNT]\n\
@@ -132,8 +132,8 @@ pub fn run(arguments: &[String]) -> Result<()> {
             }
         }
         let driver = Driver::open(device)?;
-        let files = driver.root_directory()?;
         if command == "list" {
+            let files = driver.root_directory()?;
             println!(
                 "{}",
                 serde_json::to_string(
@@ -143,22 +143,8 @@ pub fn run(arguments: &[String]) -> Result<()> {
             return Ok(());
         }
         let name = values.get("--name").context("cat requires --name")?;
-        let file = files
-            .iter()
-            .find(|file| file.name == *name && !file.is_directory)
-            .context("file not found in root directory")?;
         let mut stdout = std::io::stdout().lock();
-        let mut offset = 0;
-        let mut buffer = vec![0; 64 * 1024];
-        while offset < file.size {
-            let count = driver.read_file_at(file, offset, &mut buffer)?;
-            ensure!(
-                count > 0,
-                "file ended before declared size at byte {offset}"
-            );
-            stdout.write_all(&buffer[..count])?;
-            offset += count as u64;
-        }
+        driver.copy_file_to(name, &mut stdout)?;
         stdout.flush()?;
         return Ok(());
     }
