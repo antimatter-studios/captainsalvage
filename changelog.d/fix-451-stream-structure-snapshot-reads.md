@@ -1,3 +1,3 @@
 ### Fixed
 
-- **Large structure snapshots are verified with less extra memory, and damaged saved snapshots are refreshed when the disk still matches.** This makes checks more reliable for large volumes and helps keep comparisons available.
+- **Verifying a saved structure snapshot uses much less extra memory.** Large recovery sessions are less likely to run out of memory while checking their saved filesystem data.
