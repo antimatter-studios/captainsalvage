@@ -49,78 +49,80 @@ write` keeps this file current.
 - **cesu8** 1.1.0, Apache-2.0/MIT: no license file shipped
 - **cfb** 0.14.0, MIT: [text 41](#text-41)
 - **cfg-if** 1.0.5, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
-- **chrono** 0.4.45, MIT OR Apache-2.0: [text 43](#text-43)
-- **chunked_transfer** 1.5.0, MIT OR Apache-2.0: [text 9](#text-9), [text 44](#text-44)
-- **cipher** 0.5.2, MIT OR Apache-2.0: [text 7](#text-7), [text 45](#text-45)
-- **cmov** 0.5.4, Apache-2.0 OR MIT: [text 37](#text-37), [text 46](#text-46)
-- **color_quant** 1.1.0, MIT: [text 47](#text-47)
-- **combine** 4.6.9, MIT: [text 48](#text-48)
-- **compact_str** 0.10.0, MIT: [text 49](#text-49)
-- **const-oid** 0.10.2, Apache-2.0 OR MIT: [text 7](#text-7), [text 50](#text-50)
-- **const-random** 0.1.18, MIT OR Apache-2.0: [text 9](#text-9), [text 51](#text-51)
-- **constant_time_eq** 0.4.2, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 14](#text-14), [text 52](#text-52), [text 53](#text-53)
-- **constant_time_eq** 0.6.1, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 14](#text-14), [text 52](#text-52), [text 53](#text-53)
-- **cookie** 0.18.2, MIT OR Apache-2.0: [text 54](#text-54), [text 55](#text-55)
-- **core-foundation** 0.10.1, MIT OR Apache-2.0: [text 9](#text-9), [text 56](#text-56)
-- **core-foundation-sys** 0.8.7, MIT OR Apache-2.0: [text 9](#text-9), [text 56](#text-56)
-- **core-graphics** 0.25.0, MIT OR Apache-2.0: [text 9](#text-9), [text 56](#text-56)
-- **core-graphics-types** 0.2.0, MIT OR Apache-2.0: [text 9](#text-9), [text 56](#text-56)
-- **cpubits** 0.1.1, MIT OR Apache-2.0: [text 7](#text-7), [text 57](#text-57)
-- **cpufeatures** 0.2.17, MIT OR Apache-2.0: [text 7](#text-7), [text 58](#text-58)
-- **cpufeatures** 0.3.1, MIT OR Apache-2.0: [text 7](#text-7), [text 50](#text-50)
-- **crc** 3.4.0, MIT OR Apache-2.0: [text 59](#text-59), [text 60](#text-60)
+- **chacha20** 0.9.1, Apache-2.0 OR MIT: [text 7](#text-7), [text 43](#text-43)
+- **chrono** 0.4.45, MIT OR Apache-2.0: [text 44](#text-44)
+- **chunked_transfer** 1.5.0, MIT OR Apache-2.0: [text 9](#text-9), [text 45](#text-45)
+- **cipher** 0.4.4, MIT OR Apache-2.0: [text 7](#text-7), [text 46](#text-46)
+- **cipher** 0.5.2, MIT OR Apache-2.0: [text 7](#text-7), [text 47](#text-47)
+- **cmov** 0.5.4, Apache-2.0 OR MIT: [text 37](#text-37), [text 48](#text-48)
+- **color_quant** 1.1.0, MIT: [text 49](#text-49)
+- **combine** 4.6.9, MIT: [text 50](#text-50)
+- **compact_str** 0.10.0, MIT: [text 51](#text-51)
+- **const-oid** 0.10.2, Apache-2.0 OR MIT: [text 7](#text-7), [text 52](#text-52)
+- **const-random** 0.1.18, MIT OR Apache-2.0: [text 9](#text-9), [text 53](#text-53)
+- **constant_time_eq** 0.4.2, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 14](#text-14), [text 54](#text-54), [text 55](#text-55)
+- **constant_time_eq** 0.6.1, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 14](#text-14), [text 54](#text-54), [text 55](#text-55)
+- **cookie** 0.18.2, MIT OR Apache-2.0: [text 56](#text-56), [text 57](#text-57)
+- **core-foundation** 0.10.1, MIT OR Apache-2.0: [text 9](#text-9), [text 58](#text-58)
+- **core-foundation-sys** 0.8.7, MIT OR Apache-2.0: [text 9](#text-9), [text 58](#text-58)
+- **core-graphics** 0.25.0, MIT OR Apache-2.0: [text 9](#text-9), [text 58](#text-58)
+- **core-graphics-types** 0.2.0, MIT OR Apache-2.0: [text 9](#text-9), [text 58](#text-58)
+- **cpubits** 0.1.1, MIT OR Apache-2.0: [text 7](#text-7), [text 59](#text-59)
+- **cpufeatures** 0.2.17, MIT OR Apache-2.0: [text 7](#text-7), [text 60](#text-60)
+- **cpufeatures** 0.3.1, MIT OR Apache-2.0: [text 7](#text-7), [text 52](#text-52)
+- **crc** 3.4.0, MIT OR Apache-2.0: [text 61](#text-61), [text 62](#text-62)
 - **crc-catalog** 2.5.0, MIT OR Apache-2.0: no license file shipped
-- **crc32c** 0.6.9, MIT OR Apache-2.0: [text 37](#text-37), [text 61](#text-61)
-- **crc32fast** 1.5.4, MIT OR Apache-2.0: [text 62](#text-62), [text 63](#text-63)
-- **crossbeam-channel** 0.5.17, MIT OR Apache-2.0: [text 9](#text-9), [text 64](#text-64), [text 65](#text-65)
-- **crossbeam-utils** 0.8.23, MIT OR Apache-2.0: [text 9](#text-9), [text 64](#text-64)
-- **crunchy** 0.2.4, MIT: [text 66](#text-66)
-- **crypto-common** 0.1.7, MIT OR Apache-2.0: [text 7](#text-7), [text 67](#text-67)
-- **crypto-common** 0.2.2, MIT OR Apache-2.0: [text 7](#text-7), [text 68](#text-68)
-- **cssparser** 0.37.0, MPL-2.0: [text 69](#text-69)
-- **ctor** 1.0.13, Apache-2.0 OR MIT: [text 62](#text-62), [text 70](#text-70)
-- **ctutils** 0.4.8, Apache-2.0 OR MIT: [text 37](#text-37), [text 71](#text-71)
-- **dbus** 0.9.12, Apache-2.0/MIT: [text 72](#text-72), [text 73](#text-73)
-- **deflate64** 0.1.12, MIT: [text 74](#text-74)
-- **defmt** 1.2.0, MIT OR Apache-2.0: [text 25](#text-25), [text 75](#text-75)
-- **deranged** 0.5.9, MIT OR Apache-2.0: [text 76](#text-76), [text 77](#text-77)
-- **derive_more** 2.1.1, MIT: [text 78](#text-78)
-- **digest** 0.10.7, MIT OR Apache-2.0: [text 7](#text-7), [text 79](#text-79)
-- **digest** 0.11.3, MIT OR Apache-2.0: [text 7](#text-7), [text 80](#text-80)
-- **dirs** 7.0.0, MIT OR Apache-2.0: [text 81](#text-81), [text 82](#text-82)
-- **dirs-sys** 0.5.0, MIT OR Apache-2.0: [text 81](#text-81), [text 82](#text-82)
+- **crc32c** 0.6.9, MIT OR Apache-2.0: [text 37](#text-37), [text 63](#text-63)
+- **crc32fast** 1.5.4, MIT OR Apache-2.0: [text 64](#text-64), [text 65](#text-65)
+- **crossbeam-channel** 0.5.17, MIT OR Apache-2.0: [text 9](#text-9), [text 66](#text-66), [text 67](#text-67)
+- **crossbeam-utils** 0.8.23, MIT OR Apache-2.0: [text 9](#text-9), [text 66](#text-66)
+- **crunchy** 0.2.4, MIT: [text 68](#text-68)
+- **crypto-common** 0.1.7, MIT OR Apache-2.0: [text 7](#text-7), [text 69](#text-69)
+- **crypto-common** 0.2.2, MIT OR Apache-2.0: [text 7](#text-7), [text 70](#text-70)
+- **cssparser** 0.37.0, MPL-2.0: [text 71](#text-71)
+- **ctor** 1.0.13, Apache-2.0 OR MIT: [text 64](#text-64), [text 72](#text-72)
+- **ctutils** 0.4.8, Apache-2.0 OR MIT: [text 37](#text-37), [text 73](#text-73)
+- **dbus** 0.9.12, Apache-2.0/MIT: [text 74](#text-74), [text 75](#text-75)
+- **deflate64** 0.1.12, MIT: [text 76](#text-76)
+- **defmt** 1.2.0, MIT OR Apache-2.0: [text 25](#text-25), [text 77](#text-77)
+- **deranged** 0.5.9, MIT OR Apache-2.0: [text 78](#text-78), [text 79](#text-79)
+- **derive_more** 2.1.1, MIT: [text 80](#text-80)
+- **digest** 0.10.7, MIT OR Apache-2.0: [text 7](#text-7), [text 81](#text-81)
+- **digest** 0.11.3, MIT OR Apache-2.0: [text 7](#text-7), [text 82](#text-82)
+- **dirs** 7.0.0, MIT OR Apache-2.0: [text 83](#text-83), [text 84](#text-84)
+- **dirs-sys** 0.5.0, MIT OR Apache-2.0: [text 83](#text-83), [text 84](#text-84)
 - **dispatch2** 0.3.1, Zlib OR Apache-2.0 OR MIT: no license file shipped
 - **dlopen2** 0.8.2, MIT: no license file shipped
-- **dom_query** 0.28.0, MIT: [text 83](#text-83)
-- **dpi** 0.1.2, Apache-2.0 AND MIT: [text 62](#text-62), [text 84](#text-84)
+- **dom_query** 0.28.0, MIT: [text 85](#text-85)
+- **dpi** 0.1.2, Apache-2.0 AND MIT: [text 64](#text-64), [text 86](#text-86)
 - **dtoa** 1.0.11, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **dtoa-short** 0.3.5, MPL-2.0: [text 69](#text-69)
-- **dunce** 1.0.5, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 52](#text-52)
+- **dtoa-short** 0.3.5, MPL-2.0: [text 71](#text-71)
+- **dunce** 1.0.5, CC0-1.0 OR MIT-0 OR Apache-2.0: [text 54](#text-54)
 - **dyn-clone** 1.0.20, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **embed_plist** 1.2.2, MIT OR Apache-2.0: [text 37](#text-37), [text 85](#text-85)
-- **equivalent** 1.0.3, Apache-2.0 OR MIT: [text 9](#text-9), [text 86](#text-86)
+- **embed_plist** 1.2.2, MIT OR Apache-2.0: [text 37](#text-37), [text 87](#text-87)
+- **equivalent** 1.0.3, Apache-2.0 OR MIT: [text 9](#text-9), [text 88](#text-88)
 - **erased-serde** 0.4.11, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **errno** 0.3.14, MIT OR Apache-2.0: [text 9](#text-9), [text 87](#text-87)
-- **fallible-iterator** 0.3.0, MIT/Apache-2.0: [text 62](#text-62), [text 88](#text-88)
-- **fallible-streaming-iterator** 0.1.9, MIT/Apache-2.0: [text 62](#text-62), [text 89](#text-89)
-- **fax** 0.2.7, MIT: [text 90](#text-90)
-- **fdeflate** 0.3.7, MIT OR Apache-2.0: [text 1](#text-1), [text 91](#text-91)
-- **field-offset** 0.3.6, MIT OR Apache-2.0: [text 1](#text-1), [text 92](#text-92)
+- **errno** 0.3.14, MIT OR Apache-2.0: [text 9](#text-9), [text 89](#text-89)
+- **fallible-iterator** 0.3.0, MIT/Apache-2.0: [text 64](#text-64), [text 90](#text-90)
+- **fallible-streaming-iterator** 0.1.9, MIT/Apache-2.0: [text 64](#text-64), [text 91](#text-91)
+- **fax** 0.2.7, MIT: [text 92](#text-92)
+- **fdeflate** 0.3.7, MIT OR Apache-2.0: [text 1](#text-1), [text 93](#text-93)
+- **field-offset** 0.3.6, MIT OR Apache-2.0: [text 1](#text-1), [text 94](#text-94)
 - **filetime** 0.2.29, MIT/Apache-2.0: [text 9](#text-9), [text 42](#text-42)
-- **flate2** 1.1.10, MIT OR Apache-2.0: [text 9](#text-9), [text 93](#text-93)
-- **fnv** 1.0.7, Apache-2.0 / MIT: [text 9](#text-9), [text 94](#text-94)
-- **foldhash** 0.1.5, Zlib: [text 95](#text-95)
-- **foldhash** 0.2.0, Zlib: [text 95](#text-95)
-- **foreign-types** 0.5.0, MIT/Apache-2.0: [text 62](#text-62), [text 96](#text-96)
-- **foreign-types-shared** 0.3.1, MIT/Apache-2.0: [text 62](#text-62), [text 96](#text-96)
-- **form_urlencoded** 1.2.2, MIT OR Apache-2.0: [text 9](#text-9), [text 97](#text-97)
-- **futures-channel** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-core** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-executor** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-io** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-sink** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-task** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
-- **futures-util** 0.3.34, MIT OR Apache-2.0: [text 98](#text-98), [text 99](#text-99)
+- **flate2** 1.1.10, MIT OR Apache-2.0: [text 9](#text-9), [text 95](#text-95)
+- **fnv** 1.0.7, Apache-2.0 / MIT: [text 9](#text-9), [text 96](#text-96)
+- **foldhash** 0.1.5, Zlib: [text 97](#text-97)
+- **foldhash** 0.2.0, Zlib: [text 97](#text-97)
+- **foreign-types** 0.5.0, MIT/Apache-2.0: [text 64](#text-64), [text 98](#text-98)
+- **foreign-types-shared** 0.3.1, MIT/Apache-2.0: [text 64](#text-64), [text 98](#text-98)
+- **form_urlencoded** 1.2.2, MIT OR Apache-2.0: [text 9](#text-9), [text 99](#text-99)
+- **futures-channel** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-core** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-executor** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-io** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-sink** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-task** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
+- **futures-util** 0.3.34, MIT OR Apache-2.0: [text 100](#text-100), [text 101](#text-101)
 - **gdk** 0.18.2, MIT: [text 21](#text-21)
 - **gdk-pixbuf** 0.18.5, MIT: [text 21](#text-21)
 - **gdk-pixbuf-sys** 0.18.0, MIT: [text 21](#text-21)
@@ -128,10 +130,10 @@ write` keeps this file current.
 - **gdkwayland-sys** 0.18.2, MIT: [text 21](#text-21)
 - **gdkx11** 0.18.2, MIT: [text 21](#text-21)
 - **gdkx11-sys** 0.18.2, MIT: [text 21](#text-21)
-- **generic-array** 0.14.7, MIT: [text 100](#text-100)
-- **getrandom** 0.3.4, MIT OR Apache-2.0: [text 101](#text-101), [text 102](#text-102)
-- **getrandom** 0.4.3, MIT OR Apache-2.0: [text 101](#text-101), [text 103](#text-103)
-- **gif** 0.14.2, MIT OR Apache-2.0: [text 9](#text-9), [text 104](#text-104)
+- **generic-array** 0.14.7, MIT: [text 102](#text-102)
+- **getrandom** 0.3.4, MIT OR Apache-2.0: [text 103](#text-103), [text 104](#text-104)
+- **getrandom** 0.4.3, MIT OR Apache-2.0: [text 103](#text-103), [text 105](#text-105)
+- **gif** 0.14.2, MIT OR Apache-2.0: [text 9](#text-9), [text 106](#text-106)
 - **gio** 0.18.4, MIT: [text 21](#text-21)
 - **gio-sys** 0.18.1, MIT: [text 21](#text-21)
 - **glib** 0.18.5, MIT: [text 21](#text-21)
@@ -140,89 +142,90 @@ write` keeps this file current.
 - **gobject-sys** 0.18.0, MIT: [text 21](#text-21)
 - **gtk** 0.18.2, MIT: [text 21](#text-21)
 - **gtk-sys** 0.18.2, MIT: [text 21](#text-21)
-- **half** 2.7.1, MIT OR Apache-2.0: [text 1](#text-1), [text 105](#text-105)
-- **hashbrown** 0.12.3, MIT OR Apache-2.0: [text 9](#text-9), [text 51](#text-51)
-- **hashbrown** 0.15.5, MIT OR Apache-2.0: [text 9](#text-9), [text 51](#text-51)
-- **hashbrown** 0.17.1, MIT OR Apache-2.0: [text 9](#text-9), [text 51](#text-51)
-- **hashlink** 0.12.2, MIT OR Apache-2.0: [text 25](#text-25), [text 106](#text-106)
-- **heck** 0.5.0, MIT OR Apache-2.0: [text 9](#text-9), [text 107](#text-107)
-- **hex** 0.4.3, MIT OR Apache-2.0: [text 62](#text-62), [text 108](#text-108)
-- **hmac** 0.13.0, MIT OR Apache-2.0: [text 7](#text-7), [text 79](#text-79)
-- **html5ever** 0.39.0, MIT OR Apache-2.0: [text 9](#text-9), [text 109](#text-109)
-- **http** 1.5.0, MIT OR Apache-2.0: [text 110](#text-110), [text 111](#text-111)
-- **http-body** 1.1.0, MIT: [text 112](#text-112)
-- **http-body-util** 0.1.5, MIT: [text 112](#text-112)
-- **httparse** 1.10.1, MIT OR Apache-2.0: [text 9](#text-9), [text 113](#text-113)
-- **httpdate** 1.0.3, MIT OR Apache-2.0: [text 114](#text-114), [text 115](#text-115)
-- **hybrid-array** 0.4.15, MIT OR Apache-2.0: [text 7](#text-7), [text 46](#text-46)
-- **hyper** 1.12.0, MIT: [text 116](#text-116)
-- **hyper-util** 0.1.21, MIT: [text 117](#text-117)
-- **iana-time-zone** 0.1.65, MIT OR Apache-2.0: [text 118](#text-118), [text 119](#text-119)
-- **iana-time-zone-haiku** 0.1.2, MIT OR Apache-2.0: [text 118](#text-118), [text 119](#text-119)
-- **icu_collections** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_locale_core** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_normalizer** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_normalizer_data** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_properties** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_properties_data** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **icu_provider** 2.4.0, Unicode-3.0: [text 120](#text-120)
-- **idna** 1.1.0, MIT OR Apache-2.0: [text 9](#text-9), [text 121](#text-121)
-- **idna_adapter** 1.2.2, Apache-2.0 OR MIT: [text 9](#text-9), [text 122](#text-122)
-- **image** 0.25.10, MIT OR Apache-2.0: [text 1](#text-1), [text 91](#text-91)
-- **image-webp** 0.2.4, MIT OR Apache-2.0: [text 1](#text-1), [text 91](#text-91)
-- **indexmap** 1.9.3, Apache-2.0 OR MIT: [text 9](#text-9), [text 123](#text-123)
-- **indexmap** 2.14.2, Apache-2.0 OR MIT: [text 9](#text-9), [text 123](#text-123)
-- **infer** 0.22.0, MIT: [text 124](#text-124)
-- **inout** 0.2.5, MIT OR Apache-2.0: [text 7](#text-7), [text 125](#text-125)
-- **ipnet** 2.12.2, MIT OR Apache-2.0: [text 126](#text-126), [text 127](#text-127)
+- **half** 2.7.1, MIT OR Apache-2.0: [text 1](#text-1), [text 107](#text-107)
+- **hashbrown** 0.12.3, MIT OR Apache-2.0: [text 9](#text-9), [text 53](#text-53)
+- **hashbrown** 0.15.5, MIT OR Apache-2.0: [text 9](#text-9), [text 53](#text-53)
+- **hashbrown** 0.17.1, MIT OR Apache-2.0: [text 9](#text-9), [text 53](#text-53)
+- **hashlink** 0.12.2, MIT OR Apache-2.0: [text 25](#text-25), [text 108](#text-108)
+- **heck** 0.5.0, MIT OR Apache-2.0: [text 9](#text-9), [text 109](#text-109)
+- **hex** 0.4.3, MIT OR Apache-2.0: [text 64](#text-64), [text 110](#text-110)
+- **hmac** 0.13.0, MIT OR Apache-2.0: [text 7](#text-7), [text 81](#text-81)
+- **html5ever** 0.39.0, MIT OR Apache-2.0: [text 9](#text-9), [text 111](#text-111)
+- **http** 1.5.0, MIT OR Apache-2.0: [text 112](#text-112), [text 113](#text-113)
+- **http-body** 1.1.0, MIT: [text 114](#text-114)
+- **http-body-util** 0.1.5, MIT: [text 114](#text-114)
+- **httparse** 1.10.1, MIT OR Apache-2.0: [text 9](#text-9), [text 115](#text-115)
+- **httpdate** 1.0.3, MIT OR Apache-2.0: [text 116](#text-116), [text 117](#text-117)
+- **hybrid-array** 0.4.15, MIT OR Apache-2.0: [text 7](#text-7), [text 48](#text-48)
+- **hyper** 1.12.0, MIT: [text 118](#text-118)
+- **hyper-util** 0.1.21, MIT: [text 119](#text-119)
+- **iana-time-zone** 0.1.65, MIT OR Apache-2.0: [text 120](#text-120), [text 121](#text-121)
+- **iana-time-zone-haiku** 0.1.2, MIT OR Apache-2.0: [text 120](#text-120), [text 121](#text-121)
+- **icu_collections** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_locale_core** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_normalizer** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_normalizer_data** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_properties** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_properties_data** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **icu_provider** 2.4.0, Unicode-3.0: [text 122](#text-122)
+- **idna** 1.1.0, MIT OR Apache-2.0: [text 9](#text-9), [text 123](#text-123)
+- **idna_adapter** 1.2.2, Apache-2.0 OR MIT: [text 9](#text-9), [text 124](#text-124)
+- **image** 0.25.10, MIT OR Apache-2.0: [text 1](#text-1), [text 93](#text-93)
+- **image-webp** 0.2.4, MIT OR Apache-2.0: [text 1](#text-1), [text 93](#text-93)
+- **indexmap** 1.9.3, Apache-2.0 OR MIT: [text 9](#text-9), [text 125](#text-125)
+- **indexmap** 2.14.2, Apache-2.0 OR MIT: [text 9](#text-9), [text 125](#text-125)
+- **infer** 0.22.0, MIT: [text 126](#text-126)
+- **inout** 0.1.4, MIT OR Apache-2.0: [text 7](#text-7), [text 127](#text-127)
+- **inout** 0.2.5, MIT OR Apache-2.0: [text 7](#text-7), [text 128](#text-128)
+- **ipnet** 2.12.2, MIT OR Apache-2.0: [text 129](#text-129), [text 130](#text-130)
 - **itoa** 1.0.18, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **javascriptcore-rs** 1.1.2, MIT: [text 128](#text-128)
-- **javascriptcore-rs-sys** 1.1.1, MIT: [text 129](#text-129)
+- **javascriptcore-rs** 1.1.2, MIT: [text 131](#text-131)
+- **javascriptcore-rs-sys** 1.1.1, MIT: [text 132](#text-132)
 - **jiff** 0.2.39, Unlicense OR MIT: [text 11](#text-11), [text 12](#text-12)
 - **jiff-core** 0.1.2, Unlicense OR MIT: [text 11](#text-11), [text 12](#text-12)
 - **jiff-tzdb** 0.1.9, Unlicense OR MIT: [text 11](#text-11), [text 12](#text-12)
 - **jiff-tzdb-platform** 0.1.3, Unlicense OR MIT: [text 11](#text-11), [text 12](#text-12)
-- **jni** 0.21.1, MIT/Apache-2.0: [text 9](#text-9), [text 130](#text-130)
-- **jni-sys** 0.3.1, MIT OR Apache-2.0: [text 62](#text-62), [text 131](#text-131)
-- **jni-sys** 0.4.1, MIT OR Apache-2.0: [text 62](#text-62), [text 131](#text-131)
+- **jni** 0.21.1, MIT/Apache-2.0: [text 9](#text-9), [text 133](#text-133)
+- **jni-sys** 0.3.1, MIT OR Apache-2.0: [text 64](#text-64), [text 134](#text-134)
+- **jni-sys** 0.4.1, MIT OR Apache-2.0: [text 64](#text-64), [text 134](#text-134)
 - **js-sys** 0.3.107, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
-- **json-patch** 4.2.0, MIT/Apache-2.0: [text 62](#text-62), [text 132](#text-132)
-- **jsonptr** 0.7.1, MIT OR Apache-2.0: [text 133](#text-133), [text 134](#text-134)
-- **keyboard-types** 0.8.3, MIT OR Apache-2.0: [text 9](#text-9), [text 135](#text-135)
-- **libappindicator** 0.9.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 136](#text-136)
+- **json-patch** 4.2.0, MIT/Apache-2.0: [text 64](#text-64), [text 135](#text-135)
+- **jsonptr** 0.7.1, MIT OR Apache-2.0: [text 136](#text-136), [text 137](#text-137)
+- **keyboard-types** 0.8.3, MIT OR Apache-2.0: [text 9](#text-9), [text 138](#text-138)
+- **libappindicator** 0.9.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 139](#text-139)
 - **libappindicator-sys** 0.9.0, Apache-2.0 OR MIT: no license file shipped
-- **libbz2-rs-sys** 0.2.6, bzip2-1.0.6: [text 137](#text-137)
-- **libc** 0.2.191, MIT OR Apache-2.0: [text 14](#text-14), [text 138](#text-138)
-- **libdbus-sys** 0.2.7, Apache-2.0/MIT: [text 72](#text-72), [text 73](#text-73)
-- **libloading** 0.7.4, ISC: [text 139](#text-139)
-- **libredox** 0.1.25, MIT: [text 140](#text-140)
-- **libsqlite3-sys** 0.39.1, MIT: [text 141](#text-141)
-- **linux-raw-sys** 0.12.1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 142](#text-142), [text 6](#text-6)
-- **litemap** 0.8.3, Unicode-3.0: [text 120](#text-120)
-- **lock_api** 0.4.14, MIT OR Apache-2.0: [text 9](#text-9), [text 143](#text-143)
+- **libbz2-rs-sys** 0.2.6, bzip2-1.0.6: [text 140](#text-140)
+- **libc** 0.2.191, MIT OR Apache-2.0: [text 14](#text-14), [text 141](#text-141)
+- **libdbus-sys** 0.2.7, Apache-2.0/MIT: [text 74](#text-74), [text 75](#text-75)
+- **libloading** 0.7.4, ISC: [text 142](#text-142)
+- **libredox** 0.1.25, MIT: [text 143](#text-143)
+- **libsqlite3-sys** 0.39.1, MIT: [text 144](#text-144)
+- **linux-raw-sys** 0.12.1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 145](#text-145), [text 6](#text-6)
+- **litemap** 0.8.3, Unicode-3.0: [text 122](#text-122)
+- **lock_api** 0.4.14, MIT OR Apache-2.0: [text 9](#text-9), [text 146](#text-146)
 - **log** 0.4.35, MIT OR Apache-2.0: [text 9](#text-9), [text 27](#text-27)
-- **lru** 0.12.5, MIT: [text 144](#text-144)
+- **lru** 0.12.5, MIT: [text 147](#text-147)
 - **lz4_flex** 0.11.7, MIT: [text 15](#text-15)
-- **lzma-rs** 0.3.0, MIT: [text 145](#text-145)
+- **lzma-rs** 0.3.0, MIT: [text 148](#text-148)
 - **lzma-rust2** 0.23.0, Apache-2.0: [text 37](#text-37)
-- **markup5ever** 0.39.0, MIT OR Apache-2.0: [text 9](#text-9), [text 109](#text-109)
+- **markup5ever** 0.39.0, MIT OR Apache-2.0: [text 9](#text-9), [text 111](#text-111)
 - **memchr** 2.8.3, Unlicense OR MIT: [text 11](#text-11), [text 12](#text-12)
-- **memoffset** 0.9.1, MIT: [text 146](#text-146)
-- **mime** 0.3.17, MIT OR Apache-2.0: [text 9](#text-9), [text 147](#text-147)
-- **miniz_oxide** 0.8.9, MIT OR Zlib OR Apache-2.0: [text 148](#text-148), [text 1](#text-1), [text 149](#text-149), [text 150](#text-150)
-- **miniz_oxide** 0.9.1, MIT OR Zlib OR Apache-2.0: [text 148](#text-148), [text 1](#text-1), [text 149](#text-149), [text 150](#text-150)
-- **mio** 1.2.4, MIT: [text 151](#text-151)
-- **moxcms** 0.8.1, BSD-3-Clause OR Apache-2.0: [text 152](#text-152), [text 153](#text-153)
-- **muda** 0.20.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 154](#text-154), [text 155](#text-155)
+- **memoffset** 0.9.1, MIT: [text 149](#text-149)
+- **mime** 0.3.17, MIT OR Apache-2.0: [text 9](#text-9), [text 150](#text-150)
+- **miniz_oxide** 0.8.9, MIT OR Zlib OR Apache-2.0: [text 151](#text-151), [text 1](#text-1), [text 152](#text-152), [text 153](#text-153)
+- **miniz_oxide** 0.9.1, MIT OR Zlib OR Apache-2.0: [text 151](#text-151), [text 1](#text-1), [text 152](#text-152), [text 153](#text-153)
+- **mio** 1.2.4, MIT: [text 154](#text-154)
+- **moxcms** 0.8.1, BSD-3-Clause OR Apache-2.0: [text 155](#text-155), [text 156](#text-156)
+- **muda** 0.20.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 157](#text-157), [text 158](#text-158)
 - **ndk** 0.9.0, MIT OR Apache-2.0: no license file shipped
 - **ndk-context** 0.1.1, MIT OR Apache-2.0: no license file shipped
 - **ndk-sys** 0.6.0+11769913, MIT OR Apache-2.0: no license file shipped
-- **new_debug_unreachable** 1.0.6, MIT: [text 156](#text-156)
-- **nix** 0.31.3, MIT: [text 157](#text-157)
-- **no-std-compat** 0.4.1, MIT: [text 158](#text-158)
-- **num-conv** 0.2.2, MIT OR Apache-2.0: [text 1](#text-1), [text 159](#text-159)
+- **new_debug_unreachable** 1.0.6, MIT: [text 159](#text-159)
+- **nix** 0.31.3, MIT: [text 160](#text-160)
+- **no-std-compat** 0.4.1, MIT: [text 161](#text-161)
+- **num-conv** 0.2.2, MIT OR Apache-2.0: [text 1](#text-1), [text 162](#text-162)
 - **num-traits** 0.2.19, MIT OR Apache-2.0: [text 9](#text-9), [text 27](#text-27)
-- **num_enum** 0.7.6, BSD-3-Clause OR MIT OR Apache-2.0: [text 14](#text-14), [text 160](#text-160), [text 6](#text-6)
+- **num_enum** 0.7.6, BSD-3-Clause OR MIT OR Apache-2.0: [text 14](#text-14), [text 163](#text-163), [text 6](#text-6)
 - **objc2** 0.6.5, MIT: no license file shipped
 - **objc2-app-kit** 0.3.2, Zlib OR Apache-2.0 OR MIT: no license file shipped
 - **objc2-cloud-kit** 0.3.2, Zlib OR Apache-2.0 OR MIT: no license file shipped
@@ -242,197 +245,202 @@ write` keeps this file current.
 - **objc2-user-notifications** 0.3.2, Zlib OR Apache-2.0 OR MIT: no license file shipped
 - **objc2-web-kit** 0.3.2, Zlib OR Apache-2.0 OR MIT: no license file shipped
 - **once_cell** 1.21.4, MIT OR Apache-2.0: [text 9](#text-9), [text 6](#text-6)
-- **option-ext** 0.2.0, MPL-2.0: [text 161](#text-161)
+- **opaque-debug** 0.3.1, MIT OR Apache-2.0: [text 7](#text-7), [text 164](#text-164)
+- **option-ext** 0.2.0, MPL-2.0: [text 165](#text-165)
 - **pango** 0.18.3, MIT: [text 21](#text-21)
 - **pango-sys** 0.18.0, MIT: [text 21](#text-21)
-- **parking_lot** 0.12.5, MIT OR Apache-2.0: [text 9](#text-9), [text 143](#text-143)
-- **parking_lot_core** 0.9.12, MIT OR Apache-2.0: [text 9](#text-9), [text 143](#text-143)
-- **pbkdf2** 0.13.0, MIT OR Apache-2.0: [text 7](#text-7), [text 162](#text-162)
-- **percent-encoding** 2.3.2, MIT OR Apache-2.0: [text 9](#text-9), [text 121](#text-121)
-- **phf** 0.13.1, MIT: [text 163](#text-163)
-- **phf_shared** 0.13.1, MIT: [text 163](#text-163)
+- **parking_lot** 0.12.5, MIT OR Apache-2.0: [text 9](#text-9), [text 146](#text-146)
+- **parking_lot_core** 0.9.12, MIT OR Apache-2.0: [text 9](#text-9), [text 146](#text-146)
+- **pbkdf2** 0.13.0, MIT OR Apache-2.0: [text 7](#text-7), [text 166](#text-166)
+- **percent-encoding** 2.3.2, MIT OR Apache-2.0: [text 9](#text-9), [text 123](#text-123)
+- **phf** 0.13.1, MIT: [text 167](#text-167)
+- **phf_shared** 0.13.1, MIT: [text 167](#text-167)
 - **pin-project-lite** 0.2.17, Apache-2.0 OR MIT: [text 1](#text-1), [text 6](#text-6)
-- **plist** 1.10.3, MIT: [text 164](#text-164)
-- **png** 0.18.1, MIT OR Apache-2.0: [text 9](#text-9), [text 165](#text-165)
+- **plist** 1.10.3, MIT: [text 168](#text-168)
+- **png** 0.18.1, MIT OR Apache-2.0: [text 9](#text-9), [text 169](#text-169)
+- **poly1305** 0.8.0, Apache-2.0 OR MIT: [text 7](#text-7), [text 170](#text-170)
 - **portable-atomic** 1.15.0, Apache-2.0 OR MIT: [text 1](#text-1), [text 6](#text-6)
 - **portable-atomic-util** 0.2.8, Apache-2.0 OR MIT: [text 1](#text-1), [text 6](#text-6)
-- **potential_utf** 0.1.6, Unicode-3.0: [text 120](#text-120)
-- **powerfmt** 0.2.1, MIT OR Apache-2.0: [text 166](#text-166), [text 167](#text-167)
-- **ppmd-rust** 1.5.2, CC0-1.0 OR MIT-0: [text 168](#text-168), [text 169](#text-169)
-- **precomputed-hash** 0.1.1, MIT: [text 170](#text-170)
+- **potential_utf** 0.1.6, Unicode-3.0: [text 122](#text-122)
+- **powerfmt** 0.2.1, MIT OR Apache-2.0: [text 171](#text-171), [text 172](#text-172)
+- **ppmd-rust** 1.5.2, CC0-1.0 OR MIT-0: [text 173](#text-173), [text 174](#text-174)
+- **precomputed-hash** 0.1.1, MIT: [text 175](#text-175)
 - **proc-macro2** 1.0.107, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **pxfm** 0.1.30, BSD-3-Clause OR Apache-2.0: [text 152](#text-152), [text 153](#text-153)
-- **quick-error** 2.0.1, MIT/Apache-2.0: [text 62](#text-62), [text 171](#text-171)
-- **quick-xml** 0.42.0, MIT: [text 172](#text-172)
+- **pxfm** 0.1.30, BSD-3-Clause OR Apache-2.0: [text 155](#text-155), [text 156](#text-156)
+- **quick-error** 2.0.1, MIT/Apache-2.0: [text 64](#text-64), [text 176](#text-176)
+- **quick-xml** 0.42.0, MIT: [text 177](#text-177)
 - **quote** 1.0.47, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **r-efi** 5.3.0, MIT OR Apache-2.0 OR LGPL-2.1-or-later: no license file shipped
 - **r-efi** 6.0.0, MIT OR Apache-2.0 OR LGPL-2.1-or-later: no license file shipped
 - **rars** 0.12.4, Apache-2.0: [text 37](#text-37)
-- **raw-window-handle** 0.6.2, MIT OR Apache-2.0 OR Zlib: [text 1](#text-1), [text 173](#text-173), [text 174](#text-174)
-- **react** 19.3.1, MIT: [text 175](#text-175)
-- **react-dom** 19.3.1, MIT: [text 175](#text-175)
-- **redox_syscall** 0.5.18, MIT: [text 176](#text-176)
-- **redox_users** 0.5.3, MIT: [text 177](#text-177)
+- **raw-window-handle** 0.6.2, MIT OR Apache-2.0 OR Zlib: [text 1](#text-1), [text 178](#text-178), [text 179](#text-179)
+- **react** 19.3.1, MIT: [text 180](#text-180)
+- **react-dom** 19.3.1, MIT: [text 180](#text-180)
+- **redox_syscall** 0.5.18, MIT: [text 181](#text-181)
+- **redox_users** 0.5.3, MIT: [text 182](#text-182)
 - **ref-cast** 1.0.27, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **regex** 1.13.1, MIT OR Apache-2.0: [text 9](#text-9), [text 27](#text-27)
 - **regex-automata** 0.4.18, MIT OR Apache-2.0: [text 9](#text-9), [text 27](#text-27)
 - **regex-syntax** 0.8.11, MIT OR Apache-2.0: [text 9](#text-9), [text 27](#text-27)
-- **reqwest** 0.13.5, MIT OR Apache-2.0: [text 178](#text-178), [text 179](#text-179)
+- **reqwest** 0.13.5, MIT OR Apache-2.0: [text 183](#text-183), [text 184](#text-184)
 - **rhai** 1.27.0, MIT OR Apache-2.0: [text 1](#text-1), [text 6](#text-6)
 - **rsqlite-vfs** 0.2.0, MIT: no license file shipped
-- **rusqlite** 0.41.1, MIT: [text 141](#text-141)
-- **rust-fs-btrfs** 0.11.0, MIT: [text 180](#text-180)
-- **rust-fs-core** 0.5.1, MIT: [text 181](#text-181)
-- **rust-fs-erofs** 0.6.0, MIT: [text 181](#text-181)
-- **rust-fs-exfat** 0.4.0, MIT: [text 180](#text-180)
-- **rust-fs-ext4** 0.8.0, MIT: [text 180](#text-180)
-- **rust-fs-fat32** 0.1.0, MIT: [text 182](#text-182)
-- **rust-fs-ntfs** 0.11.0, MIT OR Apache-2.0: [text 183](#text-183), [text 180](#text-180), [text 184](#text-184)
-- **rust-fs-squashfs** 0.4.0, MIT: [text 181](#text-181)
-- **rust-fs-xfs** 0.14.2, MIT: [text 180](#text-180)
-- **rust-lzo1x** 0.4.0, MIT: [text 180](#text-180)
+- **rusqlite** 0.41.1, MIT: [text 144](#text-144)
+- **rust-fs-bcachefs** 0.4.2, MIT: [text 185](#text-185)
+- **rust-fs-btrfs** 0.11.0, MIT: [text 186](#text-186)
+- **rust-fs-core** 0.5.1, MIT: [text 185](#text-185)
+- **rust-fs-erofs** 0.6.0, MIT: [text 185](#text-185)
+- **rust-fs-exfat** 0.4.0, MIT: [text 186](#text-186)
+- **rust-fs-ext4** 0.8.0, MIT: [text 186](#text-186)
+- **rust-fs-fat32** 0.1.0, MIT: [text 187](#text-187)
+- **rust-fs-ntfs** 0.11.0, MIT OR Apache-2.0: [text 188](#text-188), [text 186](#text-186), [text 189](#text-189)
+- **rust-fs-squashfs** 0.4.0, MIT: [text 185](#text-185)
+- **rust-fs-xfs** 0.14.2, MIT: [text 186](#text-186)
+- **rust-lzo1x** 0.4.0, MIT: [text 186](#text-186)
 - **rustc-hash** 2.1.3, Apache-2.0 OR MIT: [text 14](#text-14), [text 6](#text-6)
-- **rustix** 1.1.6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 142](#text-142), [text 6](#text-6)
-- **ruzstd** 0.8.3, MIT: [text 185](#text-185)
-- **ruzstd** 0.9.1, MIT: [text 185](#text-185)
-- **same-file** 1.0.6, Unlicense/MIT: [text 11](#text-11), [text 186](#text-186)
-- **scheduler** 0.28.0, MIT: [text 175](#text-175)
-- **schemars** 0.8.22, MIT: [text 187](#text-187)
-- **schemars** 0.9.0, MIT: [text 187](#text-187)
-- **schemars** 1.2.3, MIT: [text 187](#text-187)
-- **scopeguard** 1.2.0, MIT OR Apache-2.0: [text 9](#text-9), [text 188](#text-188)
+- **rustix** 1.1.6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 145](#text-145), [text 6](#text-6)
+- **ruzstd** 0.8.3, MIT: [text 190](#text-190)
+- **ruzstd** 0.9.1, MIT: [text 190](#text-190)
+- **same-file** 1.0.6, Unlicense/MIT: [text 11](#text-11), [text 191](#text-191)
+- **scheduler** 0.28.0, MIT: [text 180](#text-180)
+- **schemars** 0.8.22, MIT: [text 192](#text-192)
+- **schemars** 0.9.0, MIT: [text 192](#text-192)
+- **schemars** 1.2.3, MIT: [text 192](#text-192)
+- **scopeguard** 1.2.0, MIT OR Apache-2.0: [text 9](#text-9), [text 193](#text-193)
 - **selectors** 0.38.0, MPL-2.0: no license file shipped
 - **semver** 1.0.28, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **serde** 1.0.229, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **serde-untagged** 0.1.9, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **serde_core** 1.0.229, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **serde_json** 1.0.154, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **serde_spanned** 1.1.2, MIT OR Apache-2.0: [text 189](#text-189), [text 190](#text-190)
-- **serde_with** 3.24.0, MIT OR Apache-2.0: [text 9](#text-9), [text 191](#text-191)
-- **serialize-to-javascript** 0.1.2, MIT OR Apache-2.0: [text 37](#text-37), [text 192](#text-192)
+- **serde_spanned** 1.1.2, MIT OR Apache-2.0: [text 194](#text-194), [text 195](#text-195)
+- **serde_with** 3.24.0, MIT OR Apache-2.0: [text 9](#text-9), [text 196](#text-196)
+- **serialize-to-javascript** 0.1.2, MIT OR Apache-2.0: [text 37](#text-37), [text 197](#text-197)
 - **servo_arc** 0.4.3, MIT OR Apache-2.0: [text 9](#text-9), [text 6](#text-6)
 - **sevenz-rust2** 0.24.2, Apache-2.0: [text 37](#text-37)
-- **sha1** 0.11.0, MIT OR Apache-2.0: [text 7](#text-7), [text 193](#text-193)
-- **sha2** 0.10.9, MIT OR Apache-2.0: [text 7](#text-7), [text 194](#text-194)
-- **sha2** 0.11.1, MIT OR Apache-2.0: [text 7](#text-7), [text 193](#text-193)
-- **simd-adler32** 0.3.10, MIT: [text 195](#text-195)
-- **siphasher** 1.0.4, MIT OR Apache-2.0: [text 196](#text-196), [text 37](#text-37), [text 21](#text-21)
-- **slab** 0.4.12, MIT: [text 197](#text-197)
-- **smallvec** 1.16.4, MIT OR Apache-2.0: [text 9](#text-9), [text 198](#text-198)
-- **smartstring** 1.0.1, MPL-2.0+: [text 199](#text-199)
+- **sha1** 0.11.0, MIT OR Apache-2.0: [text 7](#text-7), [text 198](#text-198)
+- **sha2** 0.10.9, MIT OR Apache-2.0: [text 7](#text-7), [text 199](#text-199)
+- **sha2** 0.11.1, MIT OR Apache-2.0: [text 7](#text-7), [text 198](#text-198)
+- **simd-adler32** 0.3.10, MIT: [text 200](#text-200)
+- **siphasher** 1.0.4, MIT OR Apache-2.0: [text 201](#text-201), [text 37](#text-37), [text 21](#text-21)
+- **slab** 0.4.12, MIT: [text 202](#text-202)
+- **smallvec** 1.16.4, MIT OR Apache-2.0: [text 9](#text-9), [text 203](#text-203)
+- **smartstring** 1.0.1, MPL-2.0+: [text 204](#text-204)
 - **socket2** 0.6.5, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
-- **softbuffer** 0.4.8, MIT OR Apache-2.0: [text 200](#text-200), [text 201](#text-201)
-- **soup3** 0.5.0, MIT: [text 129](#text-129)
-- **soup3-sys** 0.5.0, MIT: [text 129](#text-129)
-- **spin** 0.5.2, MIT: [text 202](#text-202)
-- **sqlite-wasm-rs** 0.6.2, MIT: [text 203](#text-203)
-- **stable_deref_trait** 1.2.1, MIT OR Apache-2.0: [text 9](#text-9), [text 204](#text-204)
-- **static_assertions** 1.1.0, MIT OR Apache-2.0: [text 37](#text-37), [text 205](#text-205)
-- **string_cache** 0.9.0, MIT OR Apache-2.0: [text 9](#text-9), [text 56](#text-56)
-- **swift-rs** 1.0.9, MIT OR Apache-2.0: [text 206](#text-206), [text 207](#text-207)
+- **softbuffer** 0.4.8, MIT OR Apache-2.0: [text 205](#text-205), [text 206](#text-206)
+- **soup3** 0.5.0, MIT: [text 132](#text-132)
+- **soup3-sys** 0.5.0, MIT: [text 132](#text-132)
+- **spin** 0.5.2, MIT: [text 207](#text-207)
+- **sqlite-wasm-rs** 0.6.2, MIT: [text 208](#text-208)
+- **stable_deref_trait** 1.2.1, MIT OR Apache-2.0: [text 9](#text-9), [text 209](#text-209)
+- **static_assertions** 1.1.0, MIT OR Apache-2.0: [text 37](#text-37), [text 210](#text-210)
+- **string_cache** 0.9.0, MIT OR Apache-2.0: [text 9](#text-9), [text 58](#text-58)
+- **subtle** 2.6.1, BSD-3-Clause: [text 211](#text-211)
+- **swift-rs** 1.0.9, MIT OR Apache-2.0: [text 212](#text-212), [text 213](#text-213)
 - **sync_wrapper** 1.0.2, Apache-2.0: [text 1](#text-1)
-- **tao** 0.37.2, Apache-2.0: [text 62](#text-62), [text 208](#text-208)
-- **tar** 0.4.46, MIT OR Apache-2.0: [text 9](#text-9), [text 209](#text-209)
+- **tao** 0.37.2, Apache-2.0: [text 64](#text-64), [text 214](#text-214)
+- **tar** 0.4.46, MIT OR Apache-2.0: [text 9](#text-9), [text 215](#text-215)
 - **tauri** 2.12.5, Apache-2.0 OR MIT: [text 1](#text-1), [text 2](#text-2)
 - **tauri-runtime** 2.12.2, Apache-2.0 OR MIT: [text 1](#text-1), [text 2](#text-2)
 - **tauri-runtime-wry** 2.12.3, Apache-2.0 OR MIT: [text 1](#text-1), [text 2](#text-2)
 - **tauri-utils** 2.10.2, Apache-2.0 OR MIT: [text 1](#text-1), [text 2](#text-2)
-- **tendril** 0.5.1, MIT OR Apache-2.0: [text 9](#text-9), [text 210](#text-210)
+- **tendril** 0.5.1, MIT OR Apache-2.0: [text 9](#text-9), [text 216](#text-216)
 - **thin-vec** 0.2.21, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **thiserror** 1.0.69, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **thiserror** 2.0.21, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **tiff** 0.11.3, MIT: [text 211](#text-211)
-- **time** 0.3.55, MIT OR Apache-2.0: [text 1](#text-1), [text 212](#text-212)
-- **time-core** 0.1.9, MIT OR Apache-2.0: [text 1](#text-1), [text 212](#text-212)
-- **tiny_http** 0.12.0, MIT OR Apache-2.0: [text 9](#text-9), [text 213](#text-213)
-- **tinystr** 0.8.5, Unicode-3.0: [text 120](#text-120)
-- **tinyvec** 1.13.3, Zlib OR Apache-2.0 OR MIT: [text 37](#text-37), [text 70](#text-70), [text 34](#text-34)
-- **tokio** 1.54.1, MIT: [text 214](#text-214)
-- **tokio-util** 0.7.20, MIT: [text 214](#text-214)
-- **toml** 1.2.0+spec-1.1.0, MIT OR Apache-2.0: [text 189](#text-189), [text 190](#text-190)
-- **toml_datetime** 1.1.2+spec-1.1.0, MIT OR Apache-2.0: [text 189](#text-189), [text 190](#text-190)
-- **toml_parser** 1.1.5+spec-1.1.0, MIT OR Apache-2.0: [text 189](#text-189), [text 190](#text-190)
-- **toml_writer** 1.2.0+spec-1.1.0, MIT OR Apache-2.0: [text 189](#text-189), [text 190](#text-190)
-- **tower** 0.5.3, MIT: [text 215](#text-215)
-- **tower-http** 0.6.11, MIT: [text 216](#text-216)
-- **tower-layer** 0.3.3, MIT: [text 215](#text-215)
-- **tower-service** 0.3.3, MIT: [text 215](#text-215)
-- **tracing** 0.1.44, MIT: [text 217](#text-217)
-- **tracing-core** 0.1.36, MIT: [text 217](#text-217)
-- **tray-icon** 0.25.1, MIT OR Apache-2.0: [text 9](#text-9), [text 154](#text-154), [text 218](#text-218)
-- **try-lock** 0.2.5, MIT: [text 219](#text-219)
-- **twox-hash** 2.1.5, MIT: [text 220](#text-220)
+- **tiff** 0.11.3, MIT: [text 217](#text-217)
+- **time** 0.3.55, MIT OR Apache-2.0: [text 1](#text-1), [text 218](#text-218)
+- **time-core** 0.1.9, MIT OR Apache-2.0: [text 1](#text-1), [text 218](#text-218)
+- **tiny_http** 0.12.0, MIT OR Apache-2.0: [text 9](#text-9), [text 219](#text-219)
+- **tinystr** 0.8.5, Unicode-3.0: [text 122](#text-122)
+- **tinyvec** 1.13.3, Zlib OR Apache-2.0 OR MIT: [text 37](#text-37), [text 72](#text-72), [text 34](#text-34)
+- **tokio** 1.54.1, MIT: [text 220](#text-220)
+- **tokio-util** 0.7.20, MIT: [text 220](#text-220)
+- **toml** 1.2.0+spec-1.1.0, MIT OR Apache-2.0: [text 194](#text-194), [text 195](#text-195)
+- **toml_datetime** 1.1.2+spec-1.1.0, MIT OR Apache-2.0: [text 194](#text-194), [text 195](#text-195)
+- **toml_parser** 1.1.5+spec-1.1.0, MIT OR Apache-2.0: [text 194](#text-194), [text 195](#text-195)
+- **toml_writer** 1.2.0+spec-1.1.0, MIT OR Apache-2.0: [text 194](#text-194), [text 195](#text-195)
+- **tower** 0.5.3, MIT: [text 221](#text-221)
+- **tower-http** 0.6.11, MIT: [text 222](#text-222)
+- **tower-layer** 0.3.3, MIT: [text 221](#text-221)
+- **tower-service** 0.3.3, MIT: [text 221](#text-221)
+- **tracing** 0.1.44, MIT: [text 223](#text-223)
+- **tracing-core** 0.1.36, MIT: [text 223](#text-223)
+- **tray-icon** 0.25.1, MIT OR Apache-2.0: [text 9](#text-9), [text 157](#text-157), [text 224](#text-224)
+- **try-lock** 0.2.5, MIT: [text 225](#text-225)
+- **twox-hash** 2.1.5, MIT: [text 226](#text-226)
 - **typed-path** 0.13.0, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **typeid** 1.0.3, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
-- **typenum** 1.20.1, MIT OR Apache-2.0: [text 221](#text-221), [text 222](#text-222), [text 223](#text-223)
-- **unicode-ident** 1.0.27, (MIT OR Apache-2.0) AND Unicode-3.0: [text 14](#text-14), [text 6](#text-6), [text 224](#text-224)
-- **unicode-normalization** 0.1.26, (MIT OR Apache-2.0) AND Unicode-3.0: [text 9](#text-9), [text 107](#text-107), [text 224](#text-224)
-- **unicode-segmentation** 1.13.3, MIT OR Apache-2.0: [text 9](#text-9), [text 107](#text-107)
-- **url** 2.5.8, MIT OR Apache-2.0: [text 9](#text-9), [text 121](#text-121)
-- **urlpattern** 0.6.0, MIT: [text 225](#text-225)
-- **utf8_iter** 1.1.0, Apache-2.0 OR MIT: [text 37](#text-37), [text 226](#text-226)
-- **utf_types** 1.0.0, Apache-2.0 OR MIT: [text 37](#text-37), [text 226](#text-226)
-- **uuid** 1.29.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 227](#text-227)
+- **typenum** 1.20.1, MIT OR Apache-2.0: [text 227](#text-227), [text 228](#text-228), [text 229](#text-229)
+- **unicode-ident** 1.0.27, (MIT OR Apache-2.0) AND Unicode-3.0: [text 14](#text-14), [text 6](#text-6), [text 230](#text-230)
+- **unicode-normalization** 0.1.26, (MIT OR Apache-2.0) AND Unicode-3.0: [text 9](#text-9), [text 109](#text-109), [text 230](#text-230)
+- **unicode-segmentation** 1.13.3, MIT OR Apache-2.0: [text 9](#text-9), [text 109](#text-109)
+- **universal-hash** 0.5.1, MIT OR Apache-2.0: [text 7](#text-7), [text 231](#text-231)
+- **url** 2.5.8, MIT OR Apache-2.0: [text 9](#text-9), [text 123](#text-123)
+- **urlpattern** 0.6.0, MIT: [text 232](#text-232)
+- **utf8_iter** 1.1.0, Apache-2.0 OR MIT: [text 37](#text-37), [text 233](#text-233)
+- **utf_types** 1.0.0, Apache-2.0 OR MIT: [text 37](#text-37), [text 233](#text-233)
+- **uuid** 1.29.0, Apache-2.0 OR MIT: [text 9](#text-9), [text 234](#text-234)
 - **walkdir** 2.5.0, Unlicense/MIT: [text 11](#text-11), [text 12](#text-12)
-- **want** 0.3.2, MIT: [text 228](#text-228)
-- **wasi** 0.11.1+wasi-snapshot-preview1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 142](#text-142), [text 6](#text-6)
-- **wasip2** 1.0.4+wasi-0.2.12, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 142](#text-142), [text 6](#text-6)
+- **want** 0.3.2, MIT: [text 235](#text-235)
+- **wasi** 0.11.1+wasi-snapshot-preview1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 145](#text-145), [text 6](#text-6)
+- **wasip2** 1.0.4+wasi-0.2.12, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 145](#text-145), [text 6](#text-6)
 - **wasm-bindgen** 0.2.130, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
 - **wasm-bindgen-futures** 0.4.80, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
 - **wasm-bindgen-shared** 0.2.130, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
 - **wasm-streams** 0.5.0, MIT OR Apache-2.0: [text 14](#text-14), [text 6](#text-6)
 - **web-sys** 0.3.107, MIT OR Apache-2.0: [text 9](#text-9), [text 42](#text-42)
-- **web-time** 1.1.0, MIT OR Apache-2.0: [text 229](#text-229), [text 230](#text-230)
-- **web_atoms** 0.2.6, MIT OR Apache-2.0: [text 9](#text-9), [text 109](#text-109)
-- **webkit2gtk** 2.0.2, MIT: [text 231](#text-231)
-- **webkit2gtk-sys** 2.0.2, MIT: [text 232](#text-232)
+- **web-time** 1.1.0, MIT OR Apache-2.0: [text 236](#text-236), [text 237](#text-237)
+- **web_atoms** 0.2.6, MIT OR Apache-2.0: [text 9](#text-9), [text 111](#text-111)
+- **webkit2gtk** 2.0.2, MIT: [text 238](#text-238)
+- **webkit2gtk-sys** 2.0.2, MIT: [text 239](#text-239)
 - **webview2-com** 0.39.1, MIT: no license file shipped
 - **webview2-com-sys** 0.39.1, MIT: no license file shipped
-- **weezl** 0.1.12, MIT OR Apache-2.0: [text 9](#text-9), [text 233](#text-233)
-- **winapi** 0.3.9, MIT/Apache-2.0: [text 62](#text-62), [text 234](#text-234)
+- **weezl** 0.1.12, MIT OR Apache-2.0: [text 9](#text-9), [text 240](#text-240)
+- **winapi** 0.3.9, MIT/Apache-2.0: [text 64](#text-64), [text 241](#text-241)
 - **winapi-i686-pc-windows-gnu** 0.4.0, MIT/Apache-2.0: no license file shipped
-- **winapi-util** 0.1.11, Unlicense OR MIT: [text 11](#text-11), [text 186](#text-186)
+- **winapi-util** 0.1.11, Unlicense OR MIT: [text 11](#text-11), [text 191](#text-191)
 - **winapi-x86_64-pc-windows-gnu** 0.4.0, MIT/Apache-2.0: no license file shipped
-- **window-vibrancy** 0.8.1, Apache-2.0 OR MIT: [text 9](#text-9), [text 235](#text-235), [text 236](#text-236)
-- **windows** 0.62.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-collections** 0.3.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-core** 0.62.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-future** 0.3.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-link** 0.2.1, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-numerics** 0.3.1, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-result** 0.4.1, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-strings** 0.5.1, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-sys** 0.45.0, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-sys** 0.61.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-targets** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-threading** 0.2.1, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows-version** 0.1.7, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_aarch64_gnullvm** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_aarch64_msvc** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_i686_gnu** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_i686_msvc** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_x86_64_gnu** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_x86_64_gnullvm** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **windows_x86_64_msvc** 0.42.2, MIT OR Apache-2.0: [text 237](#text-237), [text 238](#text-238)
-- **winnow** 1.0.4, MIT: [text 239](#text-239)
-- **wit-bindgen** 0.57.1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 142](#text-142), [text 6](#text-6)
-- **writeable** 0.6.4, Unicode-3.0: [text 120](#text-120)
-- **wry** 0.57.1, Apache-2.0 OR MIT: [text 9](#text-9), [text 240](#text-240), [text 241](#text-241)
+- **window-vibrancy** 0.8.1, Apache-2.0 OR MIT: [text 9](#text-9), [text 242](#text-242), [text 243](#text-243)
+- **windows** 0.62.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-collections** 0.3.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-core** 0.62.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-future** 0.3.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-link** 0.2.1, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-numerics** 0.3.1, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-result** 0.4.1, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-strings** 0.5.1, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-sys** 0.45.0, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-sys** 0.61.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-targets** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-threading** 0.2.1, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows-version** 0.1.7, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_aarch64_gnullvm** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_aarch64_msvc** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_i686_gnu** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_i686_msvc** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_x86_64_gnu** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_x86_64_gnullvm** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **windows_x86_64_msvc** 0.42.2, MIT OR Apache-2.0: [text 244](#text-244), [text 245](#text-245)
+- **winnow** 1.0.4, MIT: [text 246](#text-246)
+- **wit-bindgen** 0.57.1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: [text 9](#text-9), [text 145](#text-145), [text 6](#text-6)
+- **writeable** 0.6.4, Unicode-3.0: [text 122](#text-122)
+- **wry** 0.57.1, Apache-2.0 OR MIT: [text 9](#text-9), [text 247](#text-247), [text 248](#text-248)
 - **x11** 2.21.0, MIT: [text 6](#text-6)
 - **x11-dl** 2.21.0, MIT: [text 6](#text-6)
-- **xattr** 1.7.0, MIT OR Apache-2.0: [text 9](#text-9), [text 242](#text-242)
-- **xz4rust** 0.2.3, MIT: [text 243](#text-243)
-- **yoke** 0.8.4, Unicode-3.0: [text 120](#text-120)
-- **zerocopy** 0.8.63, BSD-2-Clause OR Apache-2.0 OR MIT: [text 244](#text-244), [text 245](#text-245), [text 246](#text-246)
-- **zerofrom** 0.1.8, Unicode-3.0: [text 120](#text-120)
-- **zeroize** 1.9.1, Apache-2.0 OR MIT: [text 37](#text-37), [text 247](#text-247)
-- **zerotrie** 0.2.5, Unicode-3.0: [text 120](#text-120)
-- **zerovec** 0.11.9, Unicode-3.0: [text 120](#text-120)
-- **zip** 9.4.1, MIT: [text 202](#text-202)
-- **zlib-rs** 0.6.8, Zlib: [text 248](#text-248)
+- **xattr** 1.7.0, MIT OR Apache-2.0: [text 9](#text-9), [text 249](#text-249)
+- **xz4rust** 0.2.3, MIT: [text 250](#text-250)
+- **yoke** 0.8.4, Unicode-3.0: [text 122](#text-122)
+- **zerocopy** 0.8.63, BSD-2-Clause OR Apache-2.0 OR MIT: [text 251](#text-251), [text 252](#text-252), [text 253](#text-253)
+- **zerofrom** 0.1.8, Unicode-3.0: [text 122](#text-122)
+- **zeroize** 1.9.1, Apache-2.0 OR MIT: [text 37](#text-37), [text 254](#text-254)
+- **zerotrie** 0.2.5, Unicode-3.0: [text 122](#text-122)
+- **zerovec** 0.11.9, Unicode-3.0: [text 122](#text-122)
+- **zip** 9.4.1, MIT: [text 207](#text-207)
+- **zlib-rs** 0.6.8, Zlib: [text 255](#text-255)
 - **zmij** 1.0.23, MIT: [text 6](#text-6)
-- **zune-core** 0.5.3, MIT OR Apache-2.0 OR Zlib: [text 37](#text-37), [text 249](#text-249), [text 250](#text-250)
-- **zune-jpeg** 0.5.15, MIT OR Apache-2.0 OR Zlib: [text 37](#text-37), [text 249](#text-249), [text 250](#text-250)
+- **zune-core** 0.5.3, MIT OR Apache-2.0 OR Zlib: [text 37](#text-37), [text 256](#text-256), [text 257](#text-257)
+- **zune-jpeg** 0.5.15, MIT OR Apache-2.0 OR Zlib: [text 37](#text-37), [text 256](#text-256), [text 257](#text-257)
 
 ## License texts
 
@@ -2997,6 +3005,37 @@ DEALINGS IN THE SOFTWARE.
 ### Text 43
 
 ```text
+Copyright (c) 2019-2023 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-44"></a>
+### Text 44
+
+```text
 Rust-chrono is dual-licensed under The MIT License [1] and
 Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
 contributors.
@@ -3238,8 +3277,8 @@ limitations under the License.
 ~~~~
 ```
 
-<a id="text-44"></a>
-### Text 44
+<a id="text-45"></a>
+### Text 45
 
 ```text
 The MIT License (MIT)
@@ -3266,42 +3305,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-45"></a>
-### Text 45
-
-```text
-Copyright (c) 2016-2025 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 <a id="text-46"></a>
 ### Text 46
 
 ```text
-Copyright (c) 2022-2026 The RustCrypto Project Developers
+Copyright (c) 2016-2020 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3332,6 +3340,68 @@ DEALINGS IN THE SOFTWARE.
 ### Text 47
 
 ```text
+Copyright (c) 2016-2025 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-48"></a>
+### Text 48
+
+```text
+Copyright (c) 2022-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-49"></a>
+### Text 49
+
+```text
 The MIT License (MIT)
 
 Copyright (c) 2016 PistonDevelopers
@@ -3355,8 +3425,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-48"></a>
-### Text 48
+<a id="text-50"></a>
+### Text 50
 
 ```text
 The MIT License (MIT)
@@ -3382,8 +3452,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-49"></a>
-### Text 49
+<a id="text-51"></a>
+### Text 51
 
 ```text
 MIT License
@@ -3409,8 +3479,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-50"></a>
-### Text 50
+<a id="text-52"></a>
+### Text 52
 
 ```text
 Copyright (c) 2020-2026 The RustCrypto Project Developers
@@ -3440,8 +3510,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-51"></a>
-### Text 51
+<a id="text-53"></a>
+### Text 53
 
 ```text
 Copyright (c) 2016 Amanieu d'Antras
@@ -3471,8 +3541,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-52"></a>
-### Text 52
+<a id="text-54"></a>
+### Text 54
 
 ```text
 Creative Commons Legal Code
@@ -3598,8 +3668,8 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-<a id="text-53"></a>
-### Text 53
+<a id="text-55"></a>
+### Text 55
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a
@@ -3618,8 +3688,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-54"></a>
-### Text 54
+<a id="text-56"></a>
+### Text 56
 
 ```text
 Apache License
@@ -3826,8 +3896,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-55"></a>
-### Text 55
+<a id="text-57"></a>
+### Text 57
 
 ```text
 Copyright (c) 2017 Sergio Benitez
@@ -3858,8 +3928,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-56"></a>
-### Text 56
+<a id="text-58"></a>
+### Text 58
 
 ```text
 Copyright (c) 2012-2013 Mozilla Foundation
@@ -3889,8 +3959,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-57"></a>
-### Text 57
+<a id="text-59"></a>
+### Text 59
 
 ```text
 Copyright (c) 2023-2026 The RustCrypto Project Developers
@@ -3920,8 +3990,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-58"></a>
-### Text 58
+<a id="text-60"></a>
+### Text 60
 
 ```text
 Copyright (c) 2020-2025 The RustCrypto Project Developers
@@ -3951,8 +4021,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-59"></a>
-### Text 59
+<a id="text-61"></a>
+### Text 61
 
 ```text
 Apache License
@@ -4158,8 +4228,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-60"></a>
-### Text 60
+<a id="text-62"></a>
+### Text 62
 
 ```text
 MIT License
@@ -4185,8 +4255,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-61"></a>
-### Text 61
+<a id="text-63"></a>
+### Text 63
 
 ```text
 The MIT License (MIT)
@@ -4212,8 +4282,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-62"></a>
-### Text 62
+<a id="text-64"></a>
+### Text 64
 
 ```text
 Apache License
@@ -4419,8 +4489,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-63"></a>
-### Text 63
+<a id="text-65"></a>
+### Text 65
 
 ```text
 MIT License
@@ -4446,8 +4516,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-64"></a>
-### Text 64
+<a id="text-66"></a>
+### Text 66
 
 ```text
 The MIT License (MIT)
@@ -4479,8 +4549,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-65"></a>
-### Text 65
+<a id="text-67"></a>
+### Text 67
 
 ```text
 ===============================================================================
@@ -5078,8 +5148,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-66"></a>
-### Text 66
+<a id="text-68"></a>
+### Text 68
 
 ```text
 The MIT License (MIT)
@@ -5105,8 +5175,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-67"></a>
-### Text 67
+<a id="text-69"></a>
+### Text 69
 
 ```text
 Copyright (c) 2021 RustCrypto Developers
@@ -5136,8 +5206,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-68"></a>
-### Text 68
+<a id="text-70"></a>
+### Text 70
 
 ```text
 Copyright (c) 2021-2026 RustCrypto Developers
@@ -5167,8 +5237,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-69"></a>
-### Text 69
+<a id="text-71"></a>
+### Text 71
 
 ```text
 Mozilla Public License Version 2.0
@@ -5546,8 +5616,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-<a id="text-70"></a>
-### Text 70
+<a id="text-72"></a>
+### Text 72
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -5557,8 +5627,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-71"></a>
-### Text 71
+<a id="text-73"></a>
+### Text 73
 
 ```text
 Copyright (c) 2025-2026 The RustCrypto Project Developers
@@ -5588,8 +5658,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-72"></a>
-### Text 72
+<a id="text-74"></a>
+### Text 74
 
 ```text
 Apache License
@@ -5795,8 +5865,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-73"></a>
-### Text 73
+<a id="text-75"></a>
+### Text 75
 
 ```text
 Copyright (c) 2014-2018 David Henningsson <diwic@ubuntu.com> and other contributors
@@ -5820,8 +5890,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-74"></a>
-### Text 74
+<a id="text-76"></a>
+### Text 76
 
 ```text
 The MIT License (MIT)
@@ -5850,8 +5920,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-75"></a>
-### Text 75
+<a id="text-77"></a>
+### Text 77
 
 ```text
 Copyright (c) Ferrous Systems
@@ -5881,8 +5951,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-76"></a>
-### Text 76
+<a id="text-78"></a>
+### Text 78
 
 ```text
 Apache License
@@ -6088,8 +6158,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-77"></a>
-### Text 77
+<a id="text-79"></a>
+### Text 79
 
 ```text
 Copyright (c) 2024 Jacob Pratt et al.
@@ -6113,8 +6183,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-78"></a>
-### Text 78
+<a id="text-80"></a>
+### Text 80
 
 ```text
 The MIT License (MIT)
@@ -6140,8 +6210,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-79"></a>
-### Text 79
+<a id="text-81"></a>
+### Text 81
 
 ```text
 Copyright (c) 2017 Artyom Pavlov
@@ -6171,8 +6241,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-80"></a>
-### Text 80
+<a id="text-82"></a>
+### Text 82
 
 ```text
 Copyright (c) 2017-2025 RustCrypto Developers
@@ -6203,8 +6273,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-81"></a>
-### Text 81
+<a id="text-83"></a>
+### Text 83
 
 ```text
 Apache License
@@ -6383,8 +6453,8 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
    of your accepting any such warranty or additional liability.
 ```
 
-<a id="text-82"></a>
-### Text 82
+<a id="text-84"></a>
+### Text 84
 
 ```text
 Copyright (c) 2018-2019 dirs-rs contributors
@@ -6408,8 +6478,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-83"></a>
-### Text 83
+<a id="text-85"></a>
+### Text 85
 
 ```text
 MIT License
@@ -6441,8 +6511,8 @@ derived from the "nipper" project (https://github.com/importcjj/nipper),
 developed by Chen Jiaju, licensed under the MIT License and the Apache License 2.0 (dual licensed).
 ```
 
-<a id="text-84"></a>
-### Text 84
+<a id="text-86"></a>
+### Text 86
 
 ```text
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -6498,8 +6568,8 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 ```
 
-<a id="text-85"></a>
-### Text 85
+<a id="text-87"></a>
+### Text 87
 
 ```text
 MIT License
@@ -6525,8 +6595,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-86"></a>
-### Text 86
+<a id="text-88"></a>
+### Text 88
 
 ```text
 Copyright (c) 2016--2023
@@ -6556,8 +6626,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-87"></a>
-### Text 87
+<a id="text-89"></a>
+### Text 89
 
 ```text
 Copyright (c) 2014 Chris Wong
@@ -6587,8 +6657,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-88"></a>
-### Text 88
+<a id="text-90"></a>
+### Text 90
 
 ```text
 Copyright (c) 2015 The rust-openssl-verify Developers
@@ -6612,8 +6682,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-89"></a>
-### Text 89
+<a id="text-91"></a>
+### Text 91
 
 ```text
 Copyright (c) 2016 The fallible-streaming-iterator Developers
@@ -6637,8 +6707,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-90"></a>
-### Text 90
+<a id="text-92"></a>
+### Text 92
 
 ```text
 Copyright © 2021 The pdf-rs contributers.
@@ -6650,69 +6720,11 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-91"></a>
-### Text 91
-
-```text
-MIT License
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-<a id="text-92"></a>
-### Text 92
-
-```text
-MIT License
-
-Copyright (c) 2016-2021 Diggory Blake, and other contributors.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 <a id="text-93"></a>
 ### Text 93
 
 ```text
-Copyright (c) 2014-2026 Alex Crichton
+MIT License
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -6743,6 +6755,64 @@ DEALINGS IN THE SOFTWARE.
 ### Text 94
 
 ```text
+MIT License
+
+Copyright (c) 2016-2021 Diggory Blake, and other contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-95"></a>
+### Text 95
+
+```text
+Copyright (c) 2014-2026 Alex Crichton
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-96"></a>
+### Text 96
+
+```text
 Copyright (c) 2017 Contributors
 
 Permission is hereby granted, free of charge, to any
@@ -6770,8 +6840,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-95"></a>
-### Text 95
+<a id="text-97"></a>
+### Text 97
 
 ```text
 Copyright (c) 2024 Orson Peters
@@ -6795,8 +6865,8 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-<a id="text-96"></a>
-### Text 96
+<a id="text-98"></a>
+### Text 98
 
 ```text
 Copyright (c) 2017 The foreign-types Developers
@@ -6820,8 +6890,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-97"></a>
-### Text 97
+<a id="text-99"></a>
+### Text 99
 
 ```text
 Copyright (c) 2013-2016 The rust-url developers
@@ -6851,8 +6921,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-98"></a>
-### Text 98
+<a id="text-100"></a>
+### Text 100
 
 ```text
 Apache License
@@ -7059,8 +7129,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-99"></a>
-### Text 99
+<a id="text-101"></a>
+### Text 101
 
 ```text
 Copyright (c) 2016 Alex Crichton
@@ -7091,8 +7161,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-100"></a>
-### Text 100
+<a id="text-102"></a>
+### Text 102
 
 ```text
 The MIT License (MIT)
@@ -7118,8 +7188,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-101"></a>
-### Text 101
+<a id="text-103"></a>
+### Text 103
 
 ```text
 Apache License
@@ -7325,8 +7395,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-102"></a>
-### Text 102
+<a id="text-104"></a>
+### Text 104
 
 ```text
 Copyright (c) 2018-2025 The rust-random Project Developers
@@ -7357,8 +7427,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-103"></a>
-### Text 103
+<a id="text-105"></a>
+### Text 105
 
 ```text
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -7389,8 +7459,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-104"></a>
-### Text 104
+<a id="text-106"></a>
+### Text 106
 
 ```text
 The MIT License (MIT)
@@ -7416,8 +7486,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-105"></a>
-### Text 105
+<a id="text-107"></a>
+### Text 107
 
 ```text
 MIT License
@@ -7441,8 +7511,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-106"></a>
-### Text 106
+<a id="text-108"></a>
+### Text 108
 
 ```text
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -7473,8 +7543,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-107"></a>
-### Text 107
+<a id="text-109"></a>
+### Text 109
 
 ```text
 Copyright (c) 2015 The Rust Project Developers
@@ -7504,8 +7574,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-108"></a>
-### Text 108
+<a id="text-110"></a>
+### Text 110
 
 ```text
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -7530,8 +7600,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-109"></a>
-### Text 109
+<a id="text-111"></a>
+### Text 111
 
 ```text
 Copyright (c) 2014 The html5ever Project Developers
@@ -7561,8 +7631,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-110"></a>
-### Text 110
+<a id="text-112"></a>
+### Text 112
 
 ```text
 Apache License
@@ -7768,8 +7838,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-111"></a>
-### Text 111
+<a id="text-113"></a>
+### Text 113
 
 ```text
 Copyright (c) 2017 http-rs authors
@@ -7799,8 +7869,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-112"></a>
-### Text 112
+<a id="text-114"></a>
+### Text 114
 
 ```text
 Copyright (c) 2019-2026 Sean McArthur & Hyper Contributors
@@ -7830,8 +7900,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-113"></a>
-### Text 113
+<a id="text-115"></a>
+### Text 115
 
 ```text
 Copyright (c) 2015-2025 Sean McArthur
@@ -7855,8 +7925,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-114"></a>
-### Text 114
+<a id="text-116"></a>
+### Text 116
 
 ```text
 Apache License
@@ -8062,8 +8132,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-115"></a>
-### Text 115
+<a id="text-117"></a>
+### Text 117
 
 ```text
 Copyright (c) 2016 Pyfisch
@@ -8087,8 +8157,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-116"></a>
-### Text 116
+<a id="text-118"></a>
+### Text 118
 
 ```text
 Copyright (c) 2014-2026 Sean McArthur
@@ -8112,8 +8182,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-117"></a>
-### Text 117
+<a id="text-119"></a>
+### Text 119
 
 ```text
 Copyright (c) 2023-2025 Sean McArthur
@@ -8137,8 +8207,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-118"></a>
-### Text 118
+<a id="text-120"></a>
+### Text 120
 
 ```text
 Apache License
@@ -8344,8 +8414,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-119"></a>
-### Text 119
+<a id="text-121"></a>
+### Text 121
 
 ```text
 Copyright (c) 2020 Andrew D. Straw
@@ -8375,8 +8445,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-120"></a>
-### Text 120
+<a id="text-122"></a>
+### Text 122
 
 ```text
 UNICODE LICENSE V3
@@ -8427,73 +8497,11 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ```
 
-<a id="text-121"></a>
-### Text 121
-
-```text
-Copyright (c) 2013-2025 The rust-url developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-<a id="text-122"></a>
-### Text 122
-
-```text
-Copyright (c) The rust-url developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 <a id="text-123"></a>
 ### Text 123
 
 ```text
-Copyright (c) 2016--2017
+Copyright (c) 2013-2025 The rust-url developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -8524,6 +8532,68 @@ DEALINGS IN THE SOFTWARE.
 ### Text 124
 
 ```text
+Copyright (c) The rust-url developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-125"></a>
+### Text 125
+
+```text
+Copyright (c) 2016--2017
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-126"></a>
+### Text 126
+
+```text
 MIT License
 
 Copyright (c) 2019 Bojan
@@ -8547,8 +8617,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-125"></a>
-### Text 125
+<a id="text-127"></a>
+### Text 127
+
+```text
+Copyright (c) 2022 The RustCrypto Project Developers
+Copyright (c) 2022 Artyom Pavlov
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-128"></a>
+### Text 128
 
 ```text
 Copyright (c) 2022-2025 The RustCrypto Project Developers
@@ -8579,8 +8681,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-126"></a>
-### Text 126
+<a id="text-129"></a>
+### Text 129
 
 ```text
 Apache License
@@ -8786,8 +8888,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-127"></a>
-### Text 127
+<a id="text-130"></a>
+### Text 130
 
 ```text
 Copyright 2017 Juniper Networks, Inc.
@@ -8799,8 +8901,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-128"></a>
-### Text 128
+<a id="text-131"></a>
+### Text 131
 
 ```text
 The MIT License (MIT)
@@ -8827,8 +8929,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-129"></a>
-### Text 129
+<a id="text-132"></a>
+### Text 132
 
 ```text
 The MIT License (MIT)
@@ -8854,8 +8956,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-130"></a>
-### Text 130
+<a id="text-133"></a>
+### Text 133
 
 ```text
 The MIT License (MIT)
@@ -8881,8 +8983,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-131"></a>
-### Text 131
+<a id="text-134"></a>
+### Text 134
 
 ```text
 Copyright (c) 2015 The rust-jni-sys Developers
@@ -8906,8 +9008,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-132"></a>
-### Text 132
+<a id="text-135"></a>
+### Text 135
 
 ```text
 MIT License
@@ -8933,8 +9035,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-133"></a>
-### Text 133
+<a id="text-136"></a>
+### Text 136
 
 ```text
 Apache License
@@ -9140,8 +9242,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-134"></a>
-### Text 134
+<a id="text-137"></a>
+### Text 137
 
 ```text
 MIT License
@@ -9167,8 +9269,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-135"></a>
-### Text 135
+<a id="text-138"></a>
+### Text 138
 
 ```text
 Copyright (c) 2017 Pyfisch
@@ -9192,8 +9294,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-136"></a>
-### Text 136
+<a id="text-139"></a>
+### Text 139
 
 ```text
 MIT License
@@ -9220,8 +9322,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-137"></a>
-### Text 137
+<a id="text-140"></a>
+### Text 140
 
 ```text
 --------------------------------------------------------------------------
@@ -9273,8 +9375,8 @@ bzip2/libbzip2 version 1.1.0 of 6 September 2010
 --------------------------------------------------------------------------
 ```
 
-<a id="text-138"></a>
-### Text 138
+<a id="text-141"></a>
+### Text 141
 
 ```text
 Copyright (c) The Rust Project Developers
@@ -9304,8 +9406,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-139"></a>
-### Text 139
+<a id="text-142"></a>
+### Text 142
 
 ```text
 Copyright © 2015, Simonas Kazlauskas
@@ -9322,8 +9424,8 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 THIS SOFTWARE.
 ```
 
-<a id="text-140"></a>
-### Text 140
+<a id="text-143"></a>
+### Text 143
 
 ```text
 MIT License
@@ -9349,8 +9451,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-141"></a>
-### Text 141
+<a id="text-144"></a>
+### Text 144
 
 ```text
 Copyright (c) 2014 The rusqlite developers
@@ -9374,8 +9476,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-142"></a>
-### Text 142
+<a id="text-145"></a>
+### Text 145
 
 ```text
 Apache License
@@ -9598,8 +9700,8 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ```
 
-<a id="text-143"></a>
-### Text 143
+<a id="text-146"></a>
+### Text 146
 
 ```text
 Copyright (c) 2016 The Rust Project Developers
@@ -9629,8 +9731,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-144"></a>
-### Text 144
+<a id="text-147"></a>
+### Text 147
 
 ```text
 MIT License
@@ -9656,8 +9758,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-145"></a>
-### Text 145
+<a id="text-148"></a>
+### Text 148
 
 ```text
 MIT License
@@ -9683,97 +9785,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-146"></a>
-### Text 146
-
-```text
-Copyright (c) 2017 Gilad Naaman
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-<a id="text-147"></a>
-### Text 147
-
-```text
-Copyright (c) 2014 Sean McArthur
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-<a id="text-148"></a>
-### Text 148
-
-```text
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
-
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 <a id="text-149"></a>
 ### Text 149
 
 ```text
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
+Copyright (c) 2017 Gilad Naaman
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -9798,6 +9814,92 @@ SOFTWARE.
 ### Text 150
 
 ```text
+Copyright (c) 2014 Sean McArthur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+<a id="text-151"></a>
+### Text 151
+
+```text
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-152"></a>
+### Text 152
+
+```text
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-153"></a>
+### Text 153
+
+```text
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2020 Frommi
@@ -9814,8 +9916,8 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-<a id="text-151"></a>
-### Text 151
+<a id="text-154"></a>
+### Text 154
 
 ```text
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -9839,8 +9941,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-152"></a>
-### Text 152
+<a id="text-155"></a>
+### Text 155
 
 ```text
 Apache License
@@ -10046,8 +10148,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-153"></a>
-### Text 153
+<a id="text-156"></a>
+### Text 156
 
 ```text
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -10078,8 +10180,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-<a id="text-154"></a>
-### Text 154
+<a id="text-157"></a>
+### Text 157
 
 ```text
 MIT License
@@ -10105,8 +10207,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-155"></a>
-### Text 155
+<a id="text-158"></a>
+### Text 158
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -10130,8 +10232,8 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-<a id="text-156"></a>
-### Text 156
+<a id="text-159"></a>
+### Text 159
 
 ```text
 Copyright (c) 2015 Jonathan Reem
@@ -10161,8 +10263,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-157"></a>
-### Text 157
+<a id="text-160"></a>
+### Text 160
 
 ```text
 The MIT License (MIT)
@@ -10188,8 +10290,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-158"></a>
-### Text 158
+<a id="text-161"></a>
+### Text 161
 
 ```text
 MIT License
@@ -10215,8 +10317,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-159"></a>
-### Text 159
+<a id="text-162"></a>
+### Text 162
 
 ```text
 Copyright (c) Jacob Pratt
@@ -10240,8 +10342,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-160"></a>
-### Text 160
+<a id="text-163"></a>
+### Text 163
 
 ```text
 Copyright (c) 2018, Daniel Wagner-Hall
@@ -10273,8 +10375,39 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-<a id="text-161"></a>
-### Text 161
+<a id="text-164"></a>
+### Text 164
+
+```text
+Copyright (c) 2018-2024 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-165"></a>
+### Text 165
 
 ```text
 Mozilla Public License Version 2.0
@@ -10652,8 +10785,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-<a id="text-162"></a>
-### Text 162
+<a id="text-166"></a>
+### Text 166
 
 ```text
 Copyright (c) 2017 Artyom Pavlov
@@ -10684,8 +10817,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-163"></a>
-### Text 163
+<a id="text-167"></a>
+### Text 167
 
 ```text
 The MIT License (MIT)
@@ -10710,8 +10843,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-164"></a>
-### Text 164
+<a id="text-168"></a>
+### Text 168
 
 ```text
 Copyright (c) 2015 Edward Barnard
@@ -10735,8 +10868,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-165"></a>
-### Text 165
+<a id="text-169"></a>
+### Text 169
 
 ```text
 Copyright (c) 2015 nwin
@@ -10766,8 +10899,39 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-166"></a>
-### Text 166
+<a id="text-170"></a>
+### Text 170
+
+```text
+Copyright (c) 2015-2019 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-171"></a>
+### Text 171
 
 ```text
 Apache License
@@ -10973,8 +11137,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-167"></a>
-### Text 167
+<a id="text-172"></a>
+### Text 172
 
 ```text
 Copyright (c) 2023 Jacob Pratt et al.
@@ -10998,8 +11162,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-168"></a>
-### Text 168
+<a id="text-173"></a>
+### Text 173
 
 ```text
 CC0 1.0 Universal
@@ -11123,8 +11287,8 @@ party to this document and has no duty or obligation with respect to
 this CC0 or use of the Work.
 ```
 
-<a id="text-169"></a>
-### Text 169
+<a id="text-174"></a>
+### Text 174
 
 ```text
 MIT No Attribution
@@ -11145,8 +11309,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-170"></a>
-### Text 170
+<a id="text-175"></a>
+### Text 175
 
 ```text
 MIT License
@@ -11172,8 +11336,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-171"></a>
-### Text 171
+<a id="text-176"></a>
+### Text 176
 
 ```text
 Copyright (c) 2015 The quick-error Developers
@@ -11197,8 +11361,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-172"></a>
-### Text 172
+<a id="text-177"></a>
+### Text 177
 
 ```text
 The MIT License (MIT)
@@ -11226,8 +11390,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-173"></a>
-### Text 173
+<a id="text-178"></a>
+### Text 178
 
 ```text
 MIT License
@@ -11253,8 +11417,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-174"></a>
-### Text 174
+<a id="text-179"></a>
+### Text 179
 
 ```text
 Copyright (c) 2020 Osspial
@@ -11270,8 +11434,8 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-<a id="text-175"></a>
-### Text 175
+<a id="text-180"></a>
+### Text 180
 
 ```text
 MIT License
@@ -11297,8 +11461,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-176"></a>
-### Text 176
+<a id="text-181"></a>
+### Text 181
 
 ```text
 Copyright (c) 2017 Redox OS Developers
@@ -11325,8 +11489,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-177"></a>
-### Text 177
+<a id="text-182"></a>
+### Text 182
 
 ```text
 The MIT License (MIT)
@@ -11352,8 +11516,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-178"></a>
-### Text 178
+<a id="text-183"></a>
+### Text 183
 
 ```text
 Apache License
@@ -11559,8 +11723,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-179"></a>
-### Text 179
+<a id="text-184"></a>
+### Text 184
 
 ```text
 Copyright (c) 2016-2026 Sean McArthur
@@ -11584,35 +11748,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-180"></a>
-### Text 180
-
-```text
-MIT License
-
-Copyright (c) 2026 Chris Thomas
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-<a id="text-181"></a>
-### Text 181
+<a id="text-185"></a>
+### Text 185
 
 ```text
 MIT License
@@ -11638,8 +11775,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-182"></a>
-### Text 182
+<a id="text-186"></a>
+### Text 186
+
+```text
+MIT License
+
+Copyright (c) 2026 Chris Thomas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-187"></a>
+### Text 187
 
 ```text
 MIT License
@@ -11665,8 +11829,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-183"></a>
-### Text 183
+<a id="text-188"></a>
+### Text 188
 
 ```text
 Apache License
@@ -11872,8 +12036,8 @@ Apache License
    permissions and limitations under the License.
 ```
 
-<a id="text-184"></a>
-### Text 184
+<a id="text-189"></a>
+### Text 189
 
 ```text
 rust-fs-ntfs is licensed under the MIT license or the Apache License 2.0, at
@@ -11899,8 +12063,8 @@ vendor/ntfs/PATCHED.md. It is used only as an independent reader in this
 crate's tests and is not part of the published crate.
 ```
 
-<a id="text-185"></a>
-### Text 185
+<a id="text-190"></a>
+### Text 190
 
 ```text
 MIT License
@@ -11926,8 +12090,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-186"></a>
-### Text 186
+<a id="text-191"></a>
+### Text 191
 
 ```text
 The MIT License (MIT)
@@ -11953,8 +12117,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-187"></a>
-### Text 187
+<a id="text-192"></a>
+### Text 192
 
 ```text
 MIT License
@@ -11980,8 +12144,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-188"></a>
-### Text 188
+<a id="text-193"></a>
+### Text 193
 
 ```text
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -12011,8 +12175,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-189"></a>
-### Text 189
+<a id="text-194"></a>
+### Text 194
 
 ```text
 Apache License
@@ -12218,8 +12382,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-190"></a>
-### Text 190
+<a id="text-195"></a>
+### Text 195
 
 ```text
 Copyright (c) Individual contributors
@@ -12243,8 +12407,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-191"></a>
-### Text 191
+<a id="text-196"></a>
+### Text 196
 
 ```text
 Copyright (c) 2015
@@ -12274,8 +12438,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-192"></a>
-### Text 192
+<a id="text-197"></a>
+### Text 197
 
 ```text
 MIT License
@@ -12301,8 +12465,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-193"></a>
-### Text 193
+<a id="text-198"></a>
+### Text 198
 
 ```text
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -12335,8 +12499,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-194"></a>
-### Text 194
+<a id="text-199"></a>
+### Text 199
 
 ```text
 Copyright (c) 2006-2009 Graydon Hoare
@@ -12368,8 +12532,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-195"></a>
-### Text 195
+<a id="text-200"></a>
+### Text 200
 
 ```text
 MIT License
@@ -12395,8 +12559,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-196"></a>
-### Text 196
+<a id="text-201"></a>
+### Text 201
 
 ```text
 Copyright 2012-2016 The Rust Project Developers.
@@ -12408,8 +12572,8 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 ```
 
-<a id="text-197"></a>
-### Text 197
+<a id="text-202"></a>
+### Text 202
 
 ```text
 Copyright (c) 2019 Carl Lerche
@@ -12439,8 +12603,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-198"></a>
-### Text 198
+<a id="text-203"></a>
+### Text 203
 
 ```text
 Copyright (c) 2018 The Servo Project Developers
@@ -12470,8 +12634,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-199"></a>
-### Text 199
+<a id="text-204"></a>
+### Text 204
 
 ```text
 Mozilla Public License Version 2.0
@@ -12831,8 +12995,8 @@ You may add additional accurate notices of copyright ownership.
     defined by the Mozilla Public License, v. 2.0.
 ```
 
-<a id="text-200"></a>
-### Text 200
+<a id="text-205"></a>
+### Text 205
 
 ```text
 Apache License
@@ -13038,8 +13202,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-201"></a>
-### Text 201
+<a id="text-206"></a>
+### Text 206
 
 ```text
 Copyright 2022 Kirill Chibisov
@@ -13063,8 +13227,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-202"></a>
-### Text 202
+<a id="text-207"></a>
+### Text 207
 
 ```text
 The MIT License (MIT)
@@ -13090,8 +13254,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-203"></a>
-### Text 203
+<a id="text-208"></a>
+### Text 208
 
 ```text
 MIT License
@@ -13117,8 +13281,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-204"></a>
-### Text 204
+<a id="text-209"></a>
+### Text 209
 
 ```text
 Copyright (c) 2017 Robert Grosse
@@ -13148,8 +13312,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-205"></a>
-### Text 205
+<a id="text-210"></a>
+### Text 210
 
 ```text
 MIT License
@@ -13175,8 +13339,43 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-206"></a>
-### Text 206
+<a id="text-211"></a>
+### Text 211
+
+```text
+Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
+Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+<a id="text-212"></a>
+### Text 212
 
 ```text
 Apache License
@@ -13382,8 +13581,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-207"></a>
-### Text 207
+<a id="text-213"></a>
+### Text 213
 
 ```text
 Copyright (c) 2023 The swift-rs Developers
@@ -13407,8 +13606,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-208"></a>
-### Text 208
+<a id="text-214"></a>
+### Text 214
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -13431,183 +13630,11 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-<a id="text-209"></a>
-### Text 209
-
-```text
-Copyright (c) The tar-rs Project Contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-<a id="text-210"></a>
-### Text 210
-
-```text
-Copyright (c) 2015 Keegan McAllister
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-<a id="text-211"></a>
-### Text 211
-
-```text
-MIT License
-
-Copyright (c) 2018 PistonDevelopers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-<a id="text-212"></a>
-### Text 212
-
-```text
-Copyright (c) Jacob Pratt et al.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-<a id="text-213"></a>
-### Text 213
-
-```text
-Copyright (c) 2014-2019 The tiny-http contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
-<a id="text-214"></a>
-### Text 214
-
-```text
-MIT License
-
-Copyright (c) Tokio Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 <a id="text-215"></a>
 ### Text 215
 
 ```text
-Copyright (c) 2019 Tower Contributors
+Copyright (c) The tar-rs Project Contributors
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -13638,7 +13665,7 @@ DEALINGS IN THE SOFTWARE.
 ### Text 216
 
 ```text
-Copyright (c) 2019-2021 Tower Contributors
+Copyright (c) 2015 Keegan McAllister
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -13669,6 +13696,178 @@ DEALINGS IN THE SOFTWARE.
 ### Text 217
 
 ```text
+MIT License
+
+Copyright (c) 2018 PistonDevelopers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-218"></a>
+### Text 218
+
+```text
+Copyright (c) Jacob Pratt et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-219"></a>
+### Text 219
+
+```text
+Copyright (c) 2014-2019 The tiny-http contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-220"></a>
+### Text 220
+
+```text
+MIT License
+
+Copyright (c) Tokio Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-221"></a>
+### Text 221
+
+```text
+Copyright (c) 2019 Tower Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-222"></a>
+### Text 222
+
+```text
+Copyright (c) 2019-2021 Tower Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-223"></a>
+### Text 223
+
+```text
 Copyright (c) 2019 Tokio Contributors
 
 Permission is hereby granted, free of charge, to any
@@ -13696,8 +13895,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-218"></a>
-### Text 218
+<a id="text-224"></a>
+### Text 224
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -13721,8 +13920,8 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tray-icon.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-<a id="text-219"></a>
-### Text 219
+<a id="text-225"></a>
+### Text 225
 
 ```text
 Copyright (c) 2018-2023 Sean McArthur
@@ -13747,8 +13946,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-220"></a>
-### Text 220
+<a id="text-226"></a>
+### Text 226
 
 ```text
 The MIT License (MIT)
@@ -13774,15 +13973,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-221"></a>
-### Text 221
+<a id="text-227"></a>
+### Text 227
 
 ```text
 MIT OR Apache-2.0
 ```
 
-<a id="text-222"></a>
-### Text 222
+<a id="text-228"></a>
+### Text 228
 
 ```text
 Apache License
@@ -13988,8 +14187,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-<a id="text-223"></a>
-### Text 223
+<a id="text-229"></a>
+### Text 229
 
 ```text
 The MIT License (MIT)
@@ -14015,8 +14214,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-224"></a>
-### Text 224
+<a id="text-230"></a>
+### Text 230
 
 ```text
 UNICODE LICENSE V3
@@ -14060,8 +14259,39 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-<a id="text-225"></a>
-### Text 225
+<a id="text-231"></a>
+### Text 231
+
+```text
+Copyright (c) 2019-2020 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-232"></a>
+### Text 232
 
 ```text
 MIT License
@@ -14087,8 +14317,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-226"></a>
-### Text 226
+<a id="text-233"></a>
+### Text 233
 
 ```text
 Copyright Mozilla Foundation
@@ -14118,8 +14348,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-227"></a>
-### Text 227
+<a id="text-234"></a>
+### Text 234
 
 ```text
 Copyright (c) 2014 The Rust Project Developers
@@ -14150,8 +14380,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-228"></a>
-### Text 228
+<a id="text-235"></a>
+### Text 235
 
 ```text
 Copyright (c) 2018-2019 Sean McArthur
@@ -14175,8 +14405,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-<a id="text-229"></a>
-### Text 229
+<a id="text-236"></a>
+### Text 236
 
 ```text
 Apache License
@@ -14382,8 +14612,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-230"></a>
-### Text 230
+<a id="text-237"></a>
+### Text 237
 
 ```text
 MIT License
@@ -14409,8 +14639,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-231"></a>
-### Text 231
+<a id="text-238"></a>
+### Text 238
 
 ```text
 Copyright (c) 2016 Boucher, Antoni <bouanto@zoho.com>
@@ -14435,8 +14665,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-232"></a>
-### Text 232
+<a id="text-239"></a>
+### Text 239
 
 ```text
 Copyright (c) 2016 Boucher, Antoni <bouanto@zoho.com>
@@ -14459,8 +14689,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-233"></a>
-### Text 233
+<a id="text-240"></a>
+### Text 240
 
 ```text
 The MIT License (MIT)
@@ -14486,8 +14716,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-234"></a>
-### Text 234
+<a id="text-241"></a>
+### Text 241
 
 ```text
 Copyright (c) 2015-2018 The winapi-rs Developers
@@ -14511,8 +14741,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-235"></a>
-### Text 235
+<a id="text-242"></a>
+### Text 242
 
 ```text
 MIT License
@@ -14538,8 +14768,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-236"></a>
-### Text 236
+<a id="text-243"></a>
+### Text 243
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -14563,8 +14793,8 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-<a id="text-237"></a>
-### Text 237
+<a id="text-244"></a>
+### Text 244
 
 ```text
 Apache License
@@ -14770,8 +15000,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-238"></a>
-### Text 238
+<a id="text-245"></a>
+### Text 245
 
 ```text
 MIT License
@@ -14797,8 +15027,8 @@ MIT License
     SOFTWARE
 ```
 
-<a id="text-239"></a>
-### Text 239
+<a id="text-246"></a>
+### Text 246
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining
@@ -14821,8 +15051,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-240"></a>
-### Text 240
+<a id="text-247"></a>
+### Text 247
 
 ```text
 MIT License
@@ -14848,8 +15078,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-241"></a>
-### Text 241
+<a id="text-248"></a>
+### Text 248
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -14874,8 +15104,8 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/wry.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-<a id="text-242"></a>
-### Text 242
+<a id="text-249"></a>
+### Text 249
 
 ```text
 Copyright (c) 2015 Steven Allen
@@ -14905,8 +15135,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-243"></a>
-### Text 243
+<a id="text-250"></a>
+### Text 250
 
 ```text
 MIT License
@@ -14936,8 +15166,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-244"></a>
-### Text 244
+<a id="text-251"></a>
+### Text 251
 
 ```text
 Apache License
@@ -15143,8 +15373,8 @@ Apache License
    limitations under the License.
 ```
 
-<a id="text-245"></a>
-### Text 245
+<a id="text-252"></a>
+### Text 252
 
 ```text
 Copyright 2019 The Fuchsia Authors.
@@ -15173,8 +15403,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-<a id="text-246"></a>
-### Text 246
+<a id="text-253"></a>
+### Text 253
 
 ```text
 Copyright 2023 The Fuchsia Authors
@@ -15204,8 +15434,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-247"></a>
-### Text 247
+<a id="text-254"></a>
+### Text 254
 
 ```text
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -15235,8 +15465,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="text-248"></a>
-### Text 248
+<a id="text-255"></a>
+### Text 255
 
 ```text
 (C) 2024 Trifecta Tech Foundation
@@ -15260,8 +15490,8 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-<a id="text-249"></a>
-### Text 249
+<a id="text-256"></a>
+### Text 256
 
 ```text
 MIT License
@@ -15287,8 +15517,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-<a id="text-250"></a>
-### Text 250
+<a id="text-257"></a>
+### Text 257
 
 ```text
 zlib License

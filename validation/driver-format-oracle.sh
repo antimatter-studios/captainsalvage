@@ -1,14 +1,41 @@
 #!/usr/bin/env bash
-# Build a small tree with the real formatter and report what the Linux kernel reads back.
+# Build a small tree with a reference formatter and report what an independent reader returns.
 set -euo pipefail
 format="$1"
 out="$2"
 mkdir -p "$out"
-work="$(mktemp -d /var/tmp/driveroracle.XXXXXX)"
+reference_root=
+fuse_pid=
+if [ "$format" = bcachefs ]; then
+    reference_root=/srv/ref-trixie
+fi
+work="$(mktemp -d "$reference_root/var/tmp/driveroracle.XXXXXX")"
 mountpoint="$work/mount"
 mkdir "$mountpoint"
 image="$work/volume.img"
-trap 'if mountpoint -q "$mountpoint"; then umount "$mountpoint"; fi; rm -rf "$work"' EXIT
+
+unmount() {
+    if [ -n "$fuse_pid" ]; then
+        fusermount3 -u "$mountpoint"
+        # The pinned reference tool can exit nonzero while shutting down a read-only mount.
+        wait "$fuse_pid" || true
+        fuse_pid=
+    else
+        umount "$mountpoint"
+    fi
+}
+
+cleanup() {
+    if mountpoint -q "$mountpoint"; then
+        unmount || true
+    fi
+    if [ -n "$fuse_pid" ]; then
+        kill "$fuse_pid" 2>/dev/null || true
+        wait "$fuse_pid" || true
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
 modprobe loop || true
 truncate -s 320M "$image"
 populate() {
@@ -31,9 +58,27 @@ case "$format" in
         populate "$work/tree"
         mkfs.btrfs -f --rootdir "$work/tree" "$image"
         ;;
+    bcachefs)
+        populate "$work/tree"
+        ref_work="${work#"$reference_root"}"
+        bcachefs-ref format -q --source="$ref_work/tree" "$ref_work/volume.img"
+        bcachefs-ref fsck -n "$ref_work/volume.img"
+        bcachefs-ref fusemount -f -o ro "$ref_work/volume.img" "$ref_work/mount" >"$work/fuse.log" 2>&1 &
+        fuse_pid=$!
+        deadline=$((SECONDS + 60))
+        until mountpoint -q "$mountpoint"; do
+            if ! kill -0 "$fuse_pid" 2>/dev/null || [ "$SECONDS" -ge "$deadline" ]; then
+                cat "$work/fuse.log" >&2
+                exit 1
+            fi
+            sleep 0.1
+        done
+        ;;
     *) echo "unknown oracle filesystem: $format" >&2; exit 2 ;;
 esac
-mount -t "$format" -o loop,ro "$image" "$mountpoint"
+if [ "$format" != bcachefs ]; then
+    mount -t "$format" -o loop,ro "$image" "$mountpoint"
+fi
 (
     cd "$mountpoint"
     find . -mindepth 1 -type d -printf 'd\t%P\n'
@@ -42,5 +87,5 @@ mount -t "$format" -o loop,ro "$image" "$mountpoint"
         printf 'f\t%s\t%s\t%s\n' "$(stat -c %s "$file")" "${sum%% *}" "${file#./}"
     done < <(find . -type f -print0)
 ) > "$out/kernel.tsv"
-umount "$mountpoint"
+unmount
 cp --sparse=always "$image" "$out/volume.img"

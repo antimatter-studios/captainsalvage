@@ -28,3 +28,14 @@ for tool in mkntfs ntfsfix ntfsls ntfscat ntfsinfo mkfs.fat fsck.fat mkfs.exfat 
     command -v "$tool" >/dev/null || { echo "vm-setup: $tool is missing after installing its package" >&2; exit 1; }
 done
 echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | head -1)"
+
+
+# This guest has no bcachefs kernel driver. Reuse the pinned driver's independent userspace
+# reference setup, which builds its FUSE reader inside a Debian 13 chroot in the guest.
+apt-get install -y -qq ca-certificates curl
+reference_setup="$(mktemp)"
+trap 'rm -f "$reference_setup"' EXIT
+curl -fsSL --retry 3 -o "$reference_setup" https://raw.githubusercontent.com/antimatter-studios/rust-fs-bcachefs/f0b9c463d3c84930f24f4ff47a221513d946345e/scripts/vm-setup.sh
+printf '%s  %s\n' fabffc223fa2f8041b16ae1b5e3014f5b08c36cc9c8b74bddee64651b3e13fa6 "$reference_setup" | sha256sum --check
+bash "$reference_setup"
+modprobe fuse || true

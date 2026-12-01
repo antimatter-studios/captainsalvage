@@ -421,7 +421,8 @@ pub fn find_entries(
         | FilesystemKind::Ext4
         | FilesystemKind::Erofs
         | FilesystemKind::Xfs
-        | FilesystemKind::Btrfs => return Vec::new(),
+        | FilesystemKind::Btrfs
+        | FilesystemKind::Bcachefs => return Vec::new(),
     };
     let aligned = &data[..data.len() / 32 * 32];
     fs_fat32::directory::scan_directory(aligned, fat_kind)
