@@ -123,6 +123,64 @@ fn generic_driver_reads_ntfs_without_fabricating_fat_geometry() {
 }
 
 #[test]
+fn the_layered_adapter_opens_scans_and_reads_the_pinned_ntfs_driver() {
+    use captainsalvage::filesystem::drivers::{DriverAccess, ParentRef};
+    use captainsalvage::filesystem::generic::GenericVolume;
+    use fs_core::layers::{CandidateKind, Extent};
+    use fs_ntfs::layers::NtfsVolume;
+    use std::ops::ControlFlow;
+
+    let payload = b"treasure";
+    let (image, record_offset, _) = ntfs(payload);
+    let length = image.size_bytes();
+    let volume = GenericVolume::<NtfsVolume<Image>>::open_for_salvage(image).unwrap();
+    assert_eq!(volume.format(), "ntfs");
+    let driver: &dyn DriverAccess = &volume;
+
+    let mut records = Vec::new();
+    driver
+        .find(Extent::new(0, length), &mut |record| {
+            records.push(record);
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+    let record = records
+        .iter()
+        .find(|record| record.location.offset == record_offset)
+        .unwrap();
+    let folders: Vec<_> = records
+        .iter()
+        .filter(|record| record.kind == CandidateKind::Directory)
+        .cloned()
+        .collect();
+    let parents = driver.parents(&[], &folders).unwrap();
+    let root = folders
+        .iter()
+        .zip(parents)
+        .find(|(_, parents)| parents == &[ParentRef::Root])
+        .map(|(folder, _)| folder)
+        .unwrap();
+    let claims = driver
+        .claims(&folders, std::slice::from_ref(record))
+        .unwrap();
+    assert_eq!(
+        claims,
+        [vec![(
+            ParentRef::Record(root.id),
+            Some(b"treasure.txt".to_vec())
+        )]]
+    );
+
+    let walk = driver.walk(record).unwrap();
+    let read = driver.read(&walk, 0, payload.len() as u64).unwrap();
+    assert_eq!(read.data, payload);
+    assert!(read.unreadable.is_empty());
+    // The salvage opener exposes the rebuilt tree and extent reads even when FileAPI lookup is unavailable.
+    assert!(!driver.support().unwrap().files);
+    assert!(driver.read_node("/treasure.txt", 0, 32).is_err());
+}
+
+#[test]
 fn generic_driver_still_reads_exfat() {
     use fs_exfat::fixtures::{
         bitmap_entry, entry_set, seal_boot, seal_entry_set, upcase_entry, upcase_table, Builder,
