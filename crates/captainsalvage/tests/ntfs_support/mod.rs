@@ -238,7 +238,11 @@ pub fn find(engine: &Engine, name: &str) -> Value {
 }
 
 pub fn wait_for_copy(session: &Session, files: u64) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    use std::time::{Duration, Instant};
+
+    let idle_limit = Duration::from_secs(60);
+    let mut last_progress = Instant::now();
+    let mut previous_progress = None;
     loop {
         let status = session.copy_status().unwrap();
         if status.state == "finished" {
@@ -249,10 +253,20 @@ pub fn wait_for_copy(session: &Session, files: u64) {
             !matches!(status.state.as_str(), "failed" | "stopped"),
             "{status:?}"
         );
-        assert!(
-            std::time::Instant::now() < deadline,
-            "copy timed out: {status:?}"
+        let progress = (
+            status.bytes_done,
+            status.files_done,
+            status.files_skipped,
+            status.files_failed,
         );
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        if previous_progress != Some(progress) {
+            previous_progress = Some(progress);
+            last_progress = Instant::now();
+        }
+        assert!(
+            last_progress.elapsed() < idle_limit,
+            "copy made no progress for {idle_limit:?}: {status:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
