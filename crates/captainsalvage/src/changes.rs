@@ -1036,6 +1036,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn decoding_fat_does_not_round_the_table_up_to_a_power_of_two() {
+        let copy = fat32_copy(16 * 1024 * 1024 + 512, 1);
+        let inspected = salvage::inspect(&copy).expect("inspect a valid FAT32 table");
+        let entries = inspected.geometry.cluster_count as usize + 2;
+        assert_eq!(inspected.fat.len(), entries);
+        assert!(inspected.fat.capacity() <= entries + 1);
+    }
+
     fn copy() -> StructureCopy {
         StructureCopy {
             main: vec![1; 512],
