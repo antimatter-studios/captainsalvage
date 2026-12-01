@@ -152,9 +152,21 @@ fn a_session_over_an_image_scans_and_lists_its_files() {
     let overview = session.overview();
     assert_eq!(overview["filesystem"]["kind"], "driver");
     assert_eq!(overview["filesystem"]["format"], "erofs");
-    // The root, a folder, and three files: the sets the scan keeps. The names are the oracle's to check.
-    let sets = session.query_map("SELECT count(*) AS n FROM sets").unwrap();
-    assert!(sets["rows"][0]["n"].as_i64().unwrap() >= 5, "{sets}");
+    session
+        .with_database(|database| {
+            let root =
+                database.children(session.volume.geometry.root_cluster, 0, 100, true, 0.0)?;
+            let docs = root.rows.iter().find(|row| row.name == "docs").unwrap();
+            let nested = database.children(docs.head.unwrap(), 0, 100, true, 0.0)?;
+            let mut names: Vec<_> = root.rows.iter().map(|row| row.name.as_str()).collect();
+            names.sort_unstable();
+            assert_eq!(names, ["big.bin", "docs", "hello.txt", "link-to-file"]);
+            assert_eq!(nested.rows.len(), 1);
+            assert_eq!(nested.rows[0].name, "guide.txt");
+            assert_eq!(nested.rows[0].length, 7);
+            Ok(())
+        })
+        .unwrap();
 }
 
 /// EROFS keeps names in its directory entries, so the candidates carry none and the parent claims give them: every entry of the

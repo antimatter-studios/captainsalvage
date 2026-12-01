@@ -345,32 +345,52 @@ where
     Ok(Box::new(GenericVolume::<V>::open_for_salvage(source)?))
 }
 
-const SQUASHFS: RegisteredDriver = RegisteredDriver {
-    kind: FilesystemKind::Squashfs,
-    format: "squashfs",
-    magic: &[(0, b"hsqs")],
-    probe: probe_as::<fs_squashfs::layers::SquashfsVolume>,
-    open: open_as::<fs_squashfs::layers::SquashfsVolume>,
-    capabilities: || {
+impl RegisteredDriver {
+    /// Bind recognition and salvage opening to the same layered volume type.
+    const fn layered<V>(
+        kind: FilesystemKind,
+        format: &'static str,
+        magic: &'static [(usize, &'static [u8])],
+        capabilities: fn() -> Capabilities,
+        root_record: u32,
+    ) -> Self
+    where
+        V: OpenVolume<Source = Arc<dyn BlockRead>> + PrimitiveAPI + FileAPI + Send + Sync + 'static,
+        V::Adapter: SalvageAdapter + Sized,
+    {
+        Self {
+            kind,
+            format,
+            magic,
+            probe: probe_as::<V>,
+            open: open_as::<V>,
+            capabilities,
+            root_record,
+        }
+    }
+}
+
+const SQUASHFS: RegisteredDriver = RegisteredDriver::layered::<fs_squashfs::layers::SquashfsVolume>(
+    FilesystemKind::Squashfs,
+    "squashfs",
+    &[(0, b"hsqs")],
+    || {
         fs_squashfs::layers::SquashfsAdapter::new(fs_squashfs::Superblock::decode(&[0; 96]))
             .capabilities()
     },
-    root_record: 2,
-};
+    2,
+);
 
 /// ext2, ext3 and ext4: one driver, which names the flavour of each volume. The superblock is at byte 1024 and its magic
 /// at 1080, so a volume is recognised from the first 2048 bytes, not the first 512.
-const EXT4: RegisteredDriver = RegisteredDriver {
-    kind: FilesystemKind::Ext4,
-    format: "ext4",
-    magic: &[(EXT4_MAGIC_OFFSET, &[0x53, 0xEF])],
-    probe: probe_as::<fs_ext4::layers::Ext4Volume<Arc<dyn BlockRead>>>,
-    open: open_as::<fs_ext4::layers::Ext4Volume<Arc<dyn BlockRead>>>,
-    capabilities: || {
-        fs_ext4::layers::Ext4Adapter::new(placeholder_ext4_superblock()).capabilities()
-    },
-    root_record: 2,
-};
+const EXT4: RegisteredDriver =
+    RegisteredDriver::layered::<fs_ext4::layers::Ext4Volume<Arc<dyn BlockRead>>>(
+        FilesystemKind::Ext4,
+        "ext4",
+        &[(EXT4_MAGIC_OFFSET, &[0x53, 0xEF])],
+        || fs_ext4::layers::Ext4Adapter::new(placeholder_ext4_superblock()).capabilities(),
+        2,
+    );
 
 /// Where an ext2/3/4 superblock's magic (`0xEF53`, little-endian) is: 1024 bytes in, and 0x38 into the superblock.
 const EXT4_MAGIC_OFFSET: usize = 1024 + 0x38;
@@ -388,19 +408,17 @@ fn placeholder_ext4_superblock() -> fs_ext4::Superblock {
 }
 
 /// EROFS: its superblock is at byte 1024, as ext's is, and its magic (`0xE0F5E1E2`, little-endian) is its first four bytes.
-const EROFS: RegisteredDriver = RegisteredDriver {
-    kind: FilesystemKind::Erofs,
-    format: "erofs",
-    magic: &[(EROFS_MAGIC_OFFSET, &[0xE2, 0xE1, 0xF5, 0xE0])],
-    probe: probe_as::<fs_erofs::layers::ErofsVolume>,
-    open: open_as::<fs_erofs::layers::ErofsVolume>,
-    capabilities: || {
+const EROFS: RegisteredDriver = RegisteredDriver::layered::<fs_erofs::layers::ErofsVolume>(
+    FilesystemKind::Erofs,
+    "erofs",
+    &[(EROFS_MAGIC_OFFSET, &[0xE2, 0xE1, 0xF5, 0xE0])],
+    || {
         let geometry = fs_erofs::primitives::Geometry::hypothesis(4096, 0, 0, 0)
             .expect("a 4096-byte block is a geometry");
         fs_erofs::layers::ErofsSalvage::from_hypothesis(geometry).capabilities()
     },
-    root_record: 2,
-};
+    2,
+);
 
 /// Where an EROFS superblock, and so its magic, begins.
 const EROFS_MAGIC_OFFSET: usize = 1024;
