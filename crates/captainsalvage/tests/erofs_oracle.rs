@@ -17,8 +17,9 @@
 
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, OnceLock};
 
 /// The images `validation/erofs-oracle.sh` makes. A script that quietly makes fewer fails.
@@ -117,10 +118,11 @@ fn read_tree(file: &Path) -> Tree {
 }
 
 fn sha(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    hex_digest(&Sha256::digest(bytes))
+}
+
+fn hex_digest(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Every difference, one per line, so a failure names each path.
@@ -336,6 +338,44 @@ fn the_app_opens_scans_browses_previews_and_copies_every_image_as_the_kernel_lis
         hashes.sort();
         wanted.sort();
         assert_eq!(hashes, wanted, "{name}: the copies' hashes");
+    }
+}
+
+#[test]
+fn the_cli_streams_the_same_file_the_kernel_reads() {
+    // This fixture is 700000 bytes, large enough to span multiple copy buffers.
+    let path = "compressible.txt";
+    for name in IMAGES {
+        let oracle = read_tree(&oracle_output().join(format!("{name}.kernel.tsv")));
+        let mut cat = Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+            .args(["filesystem", "cat"])
+            .arg(oracle_output().join(format!("{name}.img")))
+            .args(["--name", path])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut hash = Sha256::new();
+        let mut stdout = cat.stdout.take().unwrap();
+        let mut buffer = [0; 8192];
+        let mut size = 0u64;
+        loop {
+            let count = stdout.read(&mut buffer).unwrap();
+            if count == 0 {
+                break;
+            }
+            hash.update(&buffer[..count]);
+            size += count as u64;
+        }
+        let status = cat.wait().unwrap();
+        assert!(
+            status.success(),
+            "{name}: filesystem cat exited with {status}"
+        );
+        assert_eq!(
+            (size, hex_digest(&hash.finalize())),
+            oracle.files[path],
+            "{name}: {path}"
+        );
     }
 }
 

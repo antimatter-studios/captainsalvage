@@ -15,7 +15,7 @@
 //! format. The app's own notions (`SalvageEntry`, the map's ownership classes) are built from what this gives, by a later slice.
 
 use super::Support;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use fs_core::layers::{
     Candidate, CandidateKind, CandidateState, Capabilities, Damage, DamageReport, DirEntry,
     ExtentWalk, Feature, FileAPI, Geometry, Integrity, MaterializeReport, NodeKind, OpenVolume,
@@ -208,16 +208,31 @@ where
 
     /// A file's bytes, by path from the root.
     pub fn read(&self, path: &str) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.copy_file_to(path, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    /// Stream a regular file, addressed from the volume root, through the driver's file layer.
+    pub(crate) fn copy_file_to(&self, path: &str, sink: &mut dyn std::io::Write) -> Result<u64> {
         let file = self
             .volume
             .lookup(path)
-            .map_err(|error| anyhow!("{error}"))?;
-        let mut bytes = Vec::new();
-        self.volume
-            .copy_to(&file, &mut bytes)
             .map_err(|error| anyhow!("{error}"))
-            .with_context(|| format!("reading {path}"))?;
-        Ok(bytes)
+            .with_context(|| format!("looking up {path}"))?;
+        let metadata = self
+            .volume
+            .metadata(&file)
+            .map_err(|error| anyhow!("{error}"))
+            .with_context(|| format!("reading metadata for {path}"))?;
+        ensure!(
+            metadata.kind == NodeKind::File,
+            "{path} is not a regular file"
+        );
+        self.volume
+            .copy_to(&file, sink)
+            .map_err(|error| anyhow!("{error}"))
+            .with_context(|| format!("reading {path}"))
     }
 
     /// Every file and folder reachable from the root, as `path` and size, in order: the browse tree.

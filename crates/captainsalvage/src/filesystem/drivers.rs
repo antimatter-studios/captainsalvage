@@ -149,6 +149,10 @@ pub trait DriverAccess: Send + Sync {
     /// file's bytes, a symbolic link's target, nothing for a special file. For a candidate that is not a stream of bytes
     /// the driver walks.
     fn read_node(&self, path: &str, start: u64, length: u64) -> Result<Vec<u8>>;
+    /// Stream a regular file at `path` from the root, without following symbolic links.
+    fn copy_file_to(&self, _path: &str, _sink: &mut dyn std::io::Write) -> Result<u64> {
+        bail!("this driver does not stream live files by path")
+    }
     /// `length` bytes of what the walk rebuilds, from `start`, decoding what the driver stored compressed. A stretch whose
     /// source bytes cannot be read is zeros, and named.
     fn read(&self, walk: &ExtentWalk, start: u64, length: u64) -> Result<DriverRead>;
@@ -311,6 +315,10 @@ where
             .min(whole.len());
         Ok(whole[from..to].to_vec())
     }
+    fn copy_file_to(&self, path: &str, sink: &mut dyn std::io::Write) -> Result<u64> {
+        GenericVolume::copy_file_to(self, path, sink)
+    }
+
     fn read(&self, walk: &ExtentWalk, start: u64, length: u64) -> Result<DriverRead> {
         let adapter = self.volume().adapter()?;
         let plan = walk.plan();
