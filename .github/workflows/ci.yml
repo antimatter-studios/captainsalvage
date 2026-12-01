@@ -122,6 +122,8 @@ jobs:
           fi
       - name: unreleased changes are fragments
         run: bash scripts/changelog-check.sh
+      - name: the pipeline monitor, against fixtures (no GitHub)
+        run: bash scripts/tests/pipeline-monitor.sh
       - name: every file carries the one version in VERSION
         run: python3 scripts/release.py check
       # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
