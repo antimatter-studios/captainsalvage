@@ -251,3 +251,31 @@ fn an_erofs_image_whose_superblock_fails_its_checksum_opens_says_so_and_still_li
     assert!(says(&damage, "does not match"), "{damage:?}");
     assert_eq!(names, EROFS_NAMES, "{damage:?}");
 }
+
+#[test]
+fn fat_volumes_with_a_different_second_table_open_and_still_list_files() {
+    use crate::fat_support::Fixture;
+
+    for kind in [
+        FilesystemKind::Fat12,
+        FilesystemKind::Fat16,
+        FilesystemKind::Fat32,
+    ] {
+        let mut fixture = Fixture::new(kind);
+        // Change one entry only in the secondary FAT. The first copy still describes the files.
+        let secondary = (fixture.fat_sector + fixture.fat_sectors) * 512;
+        fixture.image[secondary + 16] ^= 1;
+        let (damage, files) = opened_as(&format!("{kind}-different-fat"), fixture.image, kind);
+        assert!(
+            says(
+                &damage,
+                "FAT 2: this part of the FAT copy differs from the active FAT"
+            ),
+            "{kind}: {damage:?}"
+        );
+        assert!(
+            files.iter().any(|name| name == "Captain log.txt"),
+            "{kind}: {files:?}"
+        );
+    }
+}
