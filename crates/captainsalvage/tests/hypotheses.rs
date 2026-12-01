@@ -63,6 +63,21 @@ impl Drop for ImageFile {
     }
 }
 
+struct TestHome(PathBuf);
+
+impl TestHome {
+    fn new(path: PathBuf) -> Self {
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn call(engine: &Engine, tool: &str, args: Value) -> Value {
     engine
         .call(tool, &args, AUTHOR_USER)
@@ -243,11 +258,12 @@ fn a_finding_becomes_a_hypothesis_that_opens_competes_persists_and_never_writes(
 
 #[test]
 fn another_source_does_not_see_these_hypotheses_and_the_cli_writes_the_same_records() {
-    home();
     let first = ImageFile::new("source-a", &noise(300_000, 21));
     let second = ImageFile::new("source-b", &noise(300_000, 22));
+    let workspace = TestHome::new(first.0.with_extension("home"));
     let run = |image: &ImageFile, arguments: &[&str]| -> Value {
         let output = Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+            .env("HOME", &workspace.0)
             .arg("hypothesis")
             .arg(arguments[0])
             .arg(&image.0)
@@ -305,4 +321,35 @@ fn another_source_does_not_see_these_hypotheses_and_the_cli_writes_the_same_reco
         .as_array()
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn concurrent_cli_processes_can_open_a_fresh_hypotheses_database() {
+    let image = ImageFile::new("concurrent", &noise(300_000, 23));
+    for round in 0..8 {
+        let workspace = TestHome::new(image.0.with_extension(format!("home-{round}")));
+        let children: Vec<_> = (0..4)
+            .map(|_| {
+                Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+                    .args(["hypothesis", "list"])
+                    .arg(&image.0)
+                    .env("HOME", &workspace.0)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        let outputs: Vec<_> = children
+            .into_iter()
+            .map(|child| child.wait_with_output().unwrap())
+            .collect();
+        for output in outputs {
+            assert!(
+                output.status.success(),
+                "round {round}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
 }
