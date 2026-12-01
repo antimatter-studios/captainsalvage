@@ -53,23 +53,44 @@ impl FatBackend {
     }
 }
 
+pub(crate) enum SnapshotRegion {
+    Main,
+    Backup,
+    Fat,
+    Root,
+}
+
+impl SnapshotRegion {
+    fn bytes<'a>(&self, snapshot: &'a StructureCopy) -> &'a [u8] {
+        match self {
+            Self::Main => &snapshot.main,
+            Self::Backup => &snapshot.backup,
+            Self::Fat => &snapshot.fat,
+            Self::Root => &snapshot.root,
+        }
+    }
+}
+
 /// The volume's bytes, with the structures the app saved in place of the disk's own.
 pub struct Overlay {
     source: Arc<dyn BlockSource>,
     length: u64,
-    patches: Vec<(u64, Vec<u8>)>,
+    snapshot: Arc<StructureCopy>,
+    patches: Vec<(u64, SnapshotRegion)>,
 }
 
 impl Overlay {
-    /// The source as the driver sees it: `length` bytes, with `patches` (`(offset, bytes)`) read in place of the disk's.
+    /// Each patch places a region of the shared snapshot at its offset on disk.
     pub(crate) fn new(
         source: Arc<dyn BlockSource>,
         length: u64,
-        patches: Vec<(u64, Vec<u8>)>,
+        snapshot: Arc<StructureCopy>,
+        patches: Vec<(u64, SnapshotRegion)>,
     ) -> Self {
         Self {
             source,
             length,
+            snapshot,
             patches,
         }
     }
@@ -77,7 +98,8 @@ impl Overlay {
     fn read(&self, offset: u64, output: &mut [u8]) -> std::io::Result<()> {
         self.source.read_exact_at(offset, output)?;
         let end = offset + output.len() as u64;
-        for (at, bytes) in &self.patches {
+        for (at, region) in &self.patches {
+            let bytes = region.bytes(&self.snapshot);
             let from = offset.max(*at);
             let to = end.min(*at + bytes.len() as u64);
             if from < to {
@@ -117,28 +139,29 @@ impl Sets {
 pub fn open(
     source: &Arc<dyn BlockSource>,
     geometry: &VolumeGeometry,
-    structures: &StructureCopy,
+    structures: &Arc<StructureCopy>,
 ) -> Result<GenericFat> {
-    let mut patches = vec![(0, structures.main.clone())];
+    let mut patches = vec![(0, SnapshotRegion::Main)];
     if !structures.backup.is_empty() {
-        patches.push((geometry.bytes_per_sector, structures.backup.clone()));
+        patches.push((geometry.bytes_per_sector, SnapshotRegion::Backup));
     }
     if !structures.fat.is_empty() {
-        patches.push((geometry.fat_offset, structures.fat.clone()));
+        patches.push((geometry.fat_offset, SnapshotRegion::Fat));
         if !structures.root.is_empty() && geometry.fat_bytes > 0 {
             let copies = structures.fat.len() as u64 / geometry.fat_bytes;
             let root = geometry.fat_offset + geometry.fat_bytes * copies;
             // Only the fixed root of FAT12 and FAT16 is saved as bytes; a FAT32 root is a chain in the data area.
             if root < geometry.data_offset {
-                patches.push((root, structures.root.clone()));
+                patches.push((root, SnapshotRegion::Root));
             }
         }
     }
-    GenericFat::open_for_salvage(Overlay {
-        source: Arc::clone(source),
-        length: geometry.volume_size,
+    GenericFat::open_for_salvage(Overlay::new(
+        Arc::clone(source),
+        geometry.volume_size,
+        Arc::clone(structures),
         patches,
-    })
+    ))
 }
 
 /// Every entry the driver finds, as the app's entries, keyed by where they are.

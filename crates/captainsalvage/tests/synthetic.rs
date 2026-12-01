@@ -232,7 +232,7 @@ fn boot_regions_parse_and_checksums_ignore_percent_in_use() {
 
     for (main, label) in [(true, "main boot sector"), (false, "backup boot sector")] {
         for truncated in [false, true] {
-            let mut structures = volume.structures.clone();
+            let mut structures = volume.structures.as_ref().clone();
             let region = if main {
                 &mut structures.main
             } else {
@@ -776,7 +776,7 @@ fn a_second_scan_is_refused_while_the_lock_is_held() {
 #[test]
 fn baseline_detects_a_changed_structure_hash() {
     let (workspace, dir) = temp_workspace("baseline");
-    let before = open_volume().structures;
+    let before = open_volume().structures.as_ref().clone();
     let mut after = before.clone();
     after.bitmap[20] ^= 1;
     let first = workspace.check_baseline(&before).expect("first");

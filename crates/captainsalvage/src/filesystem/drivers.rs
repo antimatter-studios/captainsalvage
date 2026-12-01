@@ -9,7 +9,7 @@
 //! Every registered driver is read as a [`DriverAccess`], an object-safe view of `generic::GenericVolume` over the
 //! driver, so the engine holds one type for any of them.
 
-use super::fat_generic::Overlay;
+use super::fat_generic::{Overlay, SnapshotRegion};
 use super::generic::{capability_rows, DerivedCapability, GenericVolume};
 use super::salvage::{FilesystemBoot, Inspected};
 use super::{
@@ -966,13 +966,14 @@ pub fn length_findings(source: &dyn BlockSource, geometry: &VolumeGeometry) -> O
 pub fn open(
     source: &Arc<dyn BlockSource>,
     geometry: &VolumeGeometry,
-    structures: &StructureCopy,
+    structures: &Arc<StructureCopy>,
     driver: &'static RegisteredDriver,
 ) -> Result<Box<dyn DriverAccess>> {
     let length = source.byte_len().unwrap_or(geometry.volume_size);
     (driver.open)(Arc::new(Overlay::new(
         Arc::clone(source),
         length.min(geometry.volume_size),
-        vec![(0, structures.main.clone())],
+        Arc::clone(structures),
+        vec![(0, SnapshotRegion::Main)],
     )))
 }

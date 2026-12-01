@@ -127,7 +127,7 @@ fn a_cyclic_root_requires_exactly_its_distinct_clusters_in_the_manifest() {
     ] {
         let root = volume.geometry.root_cluster;
         let cluster_size = volume.geometry.cluster_size as usize;
-        let mut copy = volume.structures;
+        let mut copy = volume.structures.as_ref().clone();
         let root_at = copy.manifest().regions[4].offset.unwrap();
         let next = root + 1;
         let last = root + 2;
@@ -174,14 +174,14 @@ fn a_saved_manifest_carries_the_offsets_and_the_hash_and_the_load_are_what_they_
     );
     // A copy loads as it did, and its structure hash is the same whatever the offsets say.
     let loaded = StructureCopy::load(&directory).expect("loads");
-    assert_eq!(loaded, volume.structures);
+    assert_eq!(&loaded, volume.structures.as_ref());
     assert_eq!(loaded.hash(), volume.structures.hash());
     // A copy saved before offsets were kept (no `offset` in its manifest) still loads: the offset is read from nothing.
     let older = text.replace("\"offset\": 0,", "\"offset\": null,");
     std::fs::write(directory.join("manifest.json"), older).unwrap();
     assert_eq!(
-        StructureCopy::load(&directory).expect("loads"),
-        volume.structures
+        &StructureCopy::load(&directory).expect("loads"),
+        volume.structures.as_ref()
     );
     let _ = std::fs::remove_dir_all(directory);
 }

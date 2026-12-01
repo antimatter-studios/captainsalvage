@@ -74,7 +74,7 @@ pub struct Volume {
     pub root_clusters: Vec<u32>,
     pub structure_hash: String,
     /// The bytes the structure hash covers, kept so a later change can be explained.
-    pub structures: StructureCopy,
+    pub structures: Arc<StructureCopy>,
     pub stats: AllocationStats,
     predecessors: Vec<u32>,
     /// Reads NTFS streams through the driver. None for every other filesystem.
@@ -113,6 +113,7 @@ impl Volume {
         structures: StructureCopy,
         fat_backend: FatBackend,
     ) -> Result<Self> {
+        let structures = Arc::new(structures);
         let salvage::Inspected {
             boot,
             backup_boot,
@@ -270,7 +271,7 @@ impl Volume {
         &self.source
     }
 
-    pub(crate) fn into_source_and_structures(self) -> (Arc<dyn BlockSource>, StructureCopy) {
+    pub(crate) fn into_source_and_structures(self) -> (Arc<dyn BlockSource>, Arc<StructureCopy>) {
         (self.source, self.structures)
     }
 
@@ -699,7 +700,7 @@ mod tests {
                 fs_exfat::Error::Invalid(reason) => reason.to_string(),
                 error => error.to_string(),
             };
-            let mut structures = volume.structures.clone();
+            let mut structures = volume.structures.as_ref().clone();
             if backup {
                 structures.backup = bytes;
             } else {
@@ -726,7 +727,7 @@ mod tests {
     #[test]
     fn saved_root_copy_must_match_the_driver_root_chain() {
         let volume = volume();
-        let mut structures = volume.structures.clone();
+        let mut structures = volume.structures.as_ref().clone();
         structures.root.pop();
         let error = Volume::from_structures(volume.source().clone(), structures)
             .err()
