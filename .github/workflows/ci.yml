@@ -35,6 +35,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Nothing here reads debug data, and every build, link and cache would write it to the runner's disks.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
   changes-gate:
@@ -224,9 +227,12 @@ jobs:
       # every test that needs a real ffmpeg skips itself and only the path of a Mac without one runs. That path has
       # a test of its own that hides ffmpeg explicitly, so both paths run here.
       - name: install ffmpeg, so the tests that need it run instead of being skipped
+        # dpkg forces every file it unpacks to the disk, for a machine that must survive a power cut. This one is thrown
+        # away after the job, and that took 30 minutes.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
+            -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg
       - name: test the engine
         run: cargo test -p captainsalvage --locked --lib --bins --tests
 
@@ -268,13 +274,6 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y python3
           fi
-      # ffmpeg is a tool the tests run, never linked or shipped: the app uses the one a person installed. Without it
-      # every test that needs a real ffmpeg skips itself and only the path of a Mac without one runs. That path has
-      # a test of its own that hides ffmpeg explicitly, so both paths run here.
-      - name: install ffmpeg, so the tests that need it run instead of being skipped
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: test the engine's doc tests
         run: cargo test -p captainsalvage --locked --doc
       - name: lint the engine with the test hooks
