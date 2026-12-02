@@ -254,9 +254,7 @@ fn assert_live(session: &Arc<Session>, name: &str) {
 fn scanned(image: &Path, label: &str) -> Arc<Session> {
     let session = Session::with_source(
         Path::new("/test/oracle-image"),
-        Arc::new(captainsalvage::source::MemorySource::new(
-            std::fs::read(image).unwrap(),
-        )),
+        Arc::new(captainsalvage::source::FileSource::open(image).unwrap()),
         workspace(label),
     )
     .unwrap();

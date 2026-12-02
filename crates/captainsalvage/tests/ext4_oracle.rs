@@ -193,11 +193,11 @@ fn cases() -> Vec<(String, String, u64)> {
         .collect()
 }
 
-fn app_view(name: &str, image: Vec<u8>) -> (Tree, BTreeMap<String, String>) {
+fn app_view(name: &str, image: &Path) -> (Tree, BTreeMap<String, String>) {
     use captainsalvage::export::CopyRequest;
     use captainsalvage::scan::{run_scan, ScanOptions};
     use captainsalvage::session::Session;
-    use captainsalvage::source::MemorySource;
+    use captainsalvage::source::FileSource;
     use captainsalvage::workspace::Workspace;
     use std::sync::atomic::AtomicBool;
     let path = std::env::temp_dir().join(format!(
@@ -207,7 +207,7 @@ fn app_view(name: &str, image: Vec<u8>) -> (Tree, BTreeMap<String, String>) {
     let _ = std::fs::remove_dir_all(&path);
     let session = Session::with_source(
         Path::new("/test/ext4-oracle"),
-        Arc::new(MemorySource::new(image)),
+        Arc::new(FileSource::open(image).unwrap()),
         Workspace::at(&path).unwrap(),
     )
     .unwrap();
@@ -303,17 +303,20 @@ fn app_view(name: &str, image: Vec<u8>) -> (Tree, BTreeMap<String, String>) {
             sha(&target),
         );
     }
+    // What was copied is gone before it has to reach the disk.
+    drop(session);
+    std::fs::remove_dir_all(&path).unwrap();
     (tree, copies)
 }
 
 #[test]
 fn the_app_opens_scans_browses_previews_and_copies_every_image_as_the_kernel_lists_it() {
     for (name, _, _) in cases() {
-        let image = std::fs::read(oracle_output().join(format!("{name}.img"))).unwrap();
+        let image = oracle_output().join(format!("{name}.img"));
         let oracle = read_tree(&oracle_output().join(format!("{name}.kernel.tsv")));
         let oracle_links = oracle.links.clone();
         assert!(!oracle_links.is_empty(), "{name}");
-        let (shown, copies) = app_view(&name, image);
+        let (shown, copies) = app_view(&name, &image);
         // A symbolic link is listed as a file that holds its target: the kernel's links, so.
         let mut kernel = Tree {
             links: BTreeMap::new(),
