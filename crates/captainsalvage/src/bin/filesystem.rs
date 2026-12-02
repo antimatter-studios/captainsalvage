@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 const USAGE: &str = "usage: captainsalvage filesystem <list|cat|capabilities|ntfs-record|ntfs-stream|journal> SOURCE [--start BYTES --length BYTES]\n\
 capabilities: what is supported, limited or missing for the filesystem the boot sector names\n\
-cat: --name ROOT_FILENAME (or a root-relative regular file path on EROFS and NTFS)\n\
+cat: --name ROOT_FILENAME (or a root-relative regular file path on EROFS, FAT12/16/32, and NTFS)\n\
 ntfs-record and ntfs-stream: --record-offset BYTES [--record-size 1024 --sector-size 512]\n\
 ntfs-stream: --attribute INDEX --cluster-size BYTES\n\
 journal: NTFS change journal and $LogFile evidence, read only, as JSON: [--from-usn USN --usn-bytes BYTES --from-lsn LSN --log-records COUNT]\n\

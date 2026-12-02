@@ -1,7 +1,7 @@
 use super::generic::GenericVolume;
 use super::{DriverDevice, FileEntry, FilesystemKind, FilesystemVolume};
 use crate::disk::{RawDisk, RegionSource};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, ensure, Result};
 use fs_core::BlockRead;
 use fs_ntfs::file::NtfsFileAPI;
 use fs_ntfs::layers::{NtfsNode, NtfsVolume};
@@ -153,41 +153,27 @@ impl<Device: DriverDevice> Driver<Device> {
         }
     }
 
-    /// Streams a file selected by its name or, on NTFS, by its path from the root.
+    /// Streams a file selected by its name or, on FAT and NTFS, by its path from the root.
     pub fn copy_file_to(&self, path: &str, sink: &mut dyn Write) -> Result<()> {
-        if let Implementation::Ntfs(volume) = &self.implementation {
-            // Use the on-disk $UpCase table for lookup and keep system files addressable.
-            let native = volume.volume().volume();
-            let file = native.open_file(path)?;
-            let record = file.record_number();
-            let evidence = native.inspect_mft_record(record)?;
-            ensure!(
-                evidence.fixed.is_some() && evidence.in_use,
-                "NTFS file record is invalid or no longer in use"
-            );
-            let node = NtfsNode {
-                record,
-                sequence: evidence.sequence,
-            };
-            volume.copy_node_to(&node, path, sink)?;
-            return Ok(());
+        match &self.implementation {
+            Implementation::FatFamily(volume) => volume.copy_file_to(path, sink),
+            Implementation::Ntfs(volume) => {
+                // Use the on-disk $UpCase table for lookup and keep system files addressable.
+                let native = volume.volume().volume();
+                let file = native.open_file(path)?;
+                let record = file.record_number();
+                let evidence = native.inspect_mft_record(record)?;
+                ensure!(
+                    evidence.fixed.is_some() && evidence.in_use,
+                    "NTFS file record is invalid or no longer in use"
+                );
+                let node = NtfsNode {
+                    record,
+                    sequence: evidence.sequence,
+                };
+                volume.copy_node_to(&node, path, sink)?;
+                Ok(())
+            }
         }
-        let files = self.root_directory()?;
-        let file = files
-            .iter()
-            .find(|file| file.name == path && !file.is_directory)
-            .context("file not found in root directory")?;
-        let mut offset = 0;
-        let mut buffer = vec![0; 64 * 1024];
-        while offset < file.size {
-            let count = self.read_file_at(file, offset, &mut buffer)?;
-            ensure!(
-                count > 0,
-                "file ended before declared size at byte {offset}"
-            );
-            sink.write_all(&buffer[..count])?;
-            offset += count as u64;
-        }
-        Ok(())
     }
 }

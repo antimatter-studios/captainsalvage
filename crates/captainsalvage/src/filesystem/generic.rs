@@ -229,6 +229,28 @@ where
         self.copy_node_to(&file, path, sink)
     }
 
+    /// Stream a file selected by the exact spelling of each listed name.
+    pub(crate) fn copy_exact_file_to(
+        &self,
+        path: &str,
+        sink: &mut dyn std::io::Write,
+    ) -> Result<u64> {
+        let mut node = self.volume.root().map_err(|error| anyhow!("{error}"))?;
+        for component in path.split('/').filter(|component| !component.is_empty()) {
+            let entries = self
+                .volume
+                .read_dir(&node)
+                .map_err(|error| anyhow!("{error}"))
+                .with_context(|| format!("looking up {path}"))?;
+            node = entries
+                .into_iter()
+                .find(|entry| entry.name == component)
+                .with_context(|| format!("file not found: {path}"))?
+                .node;
+        }
+        self.copy_node_to(&node, path, sink)
+    }
+
     /// Stream a file whose driver has already resolved its path to a node.
     pub(crate) fn copy_node_to(
         &self,

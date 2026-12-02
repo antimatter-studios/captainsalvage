@@ -59,7 +59,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -714,6 +714,54 @@ fn a_changed_byte_in_what_an_oracle_reports_fails_the_comparison() {
     assert!(differences(&oracle, &app).contains("which the oracle does not"));
     app.dirs.clear();
     assert!(differences(&oracle, &app).contains("directory docs"));
+}
+
+#[test]
+fn the_cli_streams_fat_files_like_the_kernel_reads_them() {
+    let path = "docs/nested/Long Nested Name.txt";
+    for kind in ["fat12", "fat16", "fat32"] {
+        for case in cases_of(kind) {
+            let oracle = case.oracle();
+            let mut cat = Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+                .args(["filesystem", "cat"])
+                .arg(case.image())
+                .args([
+                    "--start",
+                    &case.offset.to_string(),
+                    "--length",
+                    &case.size.to_string(),
+                    "--name",
+                    path,
+                ])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut hash = Sha256::new();
+            let mut stdout = cat.stdout.take().unwrap();
+            let mut buffer = [0; 8192];
+            let mut size = 0u64;
+            loop {
+                let count = stdout.read(&mut buffer).unwrap();
+                if count == 0 {
+                    break;
+                }
+                hash.update(&buffer[..count]);
+                size += count as u64;
+            }
+            let status = cat.wait().unwrap();
+            assert!(
+                status.success(),
+                "{}: filesystem cat exited with {status}",
+                case.name
+            );
+            let digest: String = hash
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            assert_eq!((size, digest), oracle.files[path], "{}: {path}", case.name);
+        }
+    }
 }
 
 #[test]
