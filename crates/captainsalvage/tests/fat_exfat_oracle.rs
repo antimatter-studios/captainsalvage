@@ -47,6 +47,9 @@
 //! Behind the `oracle` feature, and it FAILS, never skips, when the oracles cannot run.
 #![cfg(feature = "oracle")]
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::disk::{DiskRegion, RawDisk};
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::export::CopyRequest;

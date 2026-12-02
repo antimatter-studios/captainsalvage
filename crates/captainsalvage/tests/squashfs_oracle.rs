@@ -29,6 +29,9 @@
 //! Behind the `oracle` feature, and it FAILS, never skips, when the oracles cannot run.
 #![cfg(feature = "oracle")]
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::filesystem::generic::GenericVolume;
 use fs_core::layers::{CandidateKind, CandidateState, FileAPI, Integrity, NodeKind};
 use fs_squashfs::layers::SquashfsVolume;

@@ -14,6 +14,9 @@
 //! Behind the `oracle` feature, and it FAILS, never skips, when the oracles cannot run.
 #![cfg(feature = "oracle")]
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 mod ntfs_support;
 
 use captainsalvage::engine::Engine;
