@@ -2,6 +2,9 @@
 //! and the overlay of segments they make. Synthetic images only; the source never changes, and
 //! the records go to a throwaway home folder, never the real app's.
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use fs_exfat::fixtures::{self, Builder};
 use serde_json::{json, Value};

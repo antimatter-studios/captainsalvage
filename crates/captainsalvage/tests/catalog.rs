@@ -1,6 +1,9 @@
 //! Scans in the catalog, through the engine, the session and the command line. Synthetic images
 //! only; the source never changes, and everything is kept in a throwaway home folder.
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::catalog::{Accept, Catalog, ScanKind};
 use captainsalvage::disk::RawDisk;
 use captainsalvage::engine::{Engine, AUTHOR_CLAUDE, AUTHOR_USER};

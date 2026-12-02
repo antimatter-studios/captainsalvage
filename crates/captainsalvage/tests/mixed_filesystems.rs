@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod fat_support;
+#[cfg(target_os = "linux")]
+mod no_sync;
 mod ntfs_support;
 
 /// The name every volume holds, with different bytes in each.

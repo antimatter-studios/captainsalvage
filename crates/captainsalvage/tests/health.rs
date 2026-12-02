@@ -2,6 +2,9 @@
 //! range, and what opening does with a range an earlier run marked. Synthetic images only; the
 //! sources never change, and everything is kept in a throwaway home folder.
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::engine::{Engine, AUTHOR_CLAUDE, AUTHOR_USER};
 use captainsalvage::health::{source_key, HealthMap, HealthRange, HealthStore, RangeState};
 use captainsalvage::source::FileSource;

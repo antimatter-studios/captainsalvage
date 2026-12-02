@@ -1,5 +1,8 @@
 //! FAT12, FAT16 and FAT32 through the generic layers adapter (the default) and through the old FAT adapter (one flag away):
 //! what each stores for the same image, and exactly what differs.
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::filesystem::fat_generic::FatBackend;
 use captainsalvage::filesystem::FilesystemKind;

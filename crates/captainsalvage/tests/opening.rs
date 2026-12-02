@@ -2,6 +2,9 @@
 //! extent of a disk, with an interpretation applied and nothing scanned. Synthetic images only;
 //! the sources never change, and everything is kept in a throwaway home folder.
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::catalog::Catalog;
 use captainsalvage::engine::{Engine, AUTHOR_CLAUDE, AUTHOR_USER};
 use captainsalvage::map::MapDb;
