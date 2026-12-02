@@ -13,8 +13,10 @@ if ! modinfo -k "$running" ntfs3 >/dev/null 2>&1 || ! modprobe ntfs3; then
     echo "vm-setup: running kernel $running has no loadable ntfs3; select the ntfs3 run profile" >&2
     exit 1
 fi
+started=$SECONDS
 apt-get update -qq
 apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils xfsprogs btrfs-progs
+echo "timed: oracle tools $((SECONDS - started)) s"
 modprobe loop || true
 modprobe vfat || true
 modprobe exfat || true
@@ -37,5 +39,7 @@ reference_setup="$(mktemp)"
 trap 'rm -f "$reference_setup"' EXIT
 curl -fsSL --retry 3 -o "$reference_setup" https://raw.githubusercontent.com/antimatter-studios/rust-fs-bcachefs/f0b9c463d3c84930f24f4ff47a221513d946345e/scripts/vm-setup.sh
 printf '%s  %s\n' fabffc223fa2f8041b16ae1b5e3014f5b08c36cc9c8b74bddee64651b3e13fa6 "$reference_setup" | sha256sum --check
+started=$SECONDS
 bash "$reference_setup"
+echo "timed: bcachefs tools, built from source $((SECONDS - started)) s"
 modprobe fuse || true
