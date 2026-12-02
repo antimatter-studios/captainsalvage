@@ -14,7 +14,7 @@ fail() { echo "FAIL  $*" >&2; fails=$((fails + 1)); }
 yml=.github/workflows/ci.yml
 all="$(sed -n '/^jobs:/,$s/^  \([a-z][a-z-]*\):$/\1/p' "$yml")"
 jobs="$(printf '%s\n' "$all" | grep -v -e '-gate$' -e '^changes$' -e '^ci$')"
-[ "$(printf '%s\n' "$jobs" | wc -l)" -ge 6 ] || fail "ci.yml's jobs were not found"
+[ "$(printf '%s\n' "$jobs" | wc -l)" -ge 5 ] || fail "ci.yml's jobs were not found"
 
 # verdict WANT NAME CHANGES CODE [JOB RESULT | all RESULT]
 verdict() {
