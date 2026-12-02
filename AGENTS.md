@@ -40,7 +40,7 @@ A refused commit says what to fix. Do what it says, and do not use `--no-verify`
 
 `VERSION` holds the project's version, and nothing else states it by hand. `scripts/release.py sync`
 copies it into every manifest and lock file, and `scripts/release.py check` fails when any of them
-differ. CI runs the check on every pull request. Change the version only through the release
+differ. CI runs the check on every pull request that changes more than documentation. Change the version only through the release
 tooling, never by editing a manifest.
 
 ## Cutting a release
@@ -151,6 +151,13 @@ skips the tests that need local tools, so a Mac measures about 0.8 points more e
 baseline fails CI): `gh run view <run> --log --job <coverage job> | scripts/coverage.py baseline --from-log -`.
 `baseline` refuses to measure outside CI unless given `--local`. A change that removes code and its tests may
 lower it, and says why. The VM and window tests are not part of it.
+
+## CI reports on every pull request
+
+`CI` is the one required check. A pull request that changes only documentation (`*.md`, `media/`, the root
+`LICENSE`) skips the other jobs and `CI` passes; anything else runs them all, and one that is skipped, cancelled or
+failed fails `CI`. `scripts/ci-changes.sh` and `scripts/ci-verdict.sh` decide, and `scripts/tests/ci-verdict.sh` tests
+them and the workflow. A new job needs a gate like the others' and a place in `ci`'s and `ci-gate`'s lists, or that test fails.
 
 ## Independent oracles
 
