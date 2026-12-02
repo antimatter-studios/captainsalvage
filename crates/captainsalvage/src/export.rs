@@ -920,6 +920,23 @@ impl Session {
         })
     }
 
+    /// Waits for the local copy worker so an oracle can check its completed output.
+    #[cfg(feature = "oracle")]
+    #[doc(hidden)]
+    pub fn wait_for_copy(&self) -> Result<CopyStatus> {
+        let mut thread = self
+            .copy
+            .thread
+            .lock()
+            .map_err(|_| anyhow!("copy lock poisoned"))?;
+        thread
+            .take()
+            .context("no local copy worker to wait for")?
+            .join()
+            .map_err(|_| anyhow!("copy worker panicked"))?;
+        self.copy_status()
+    }
+
     /// Asks the running copy to stop, including one in another process.
     pub fn copy_stop(&self) {
         self.copy.stop.store(true, Ordering::Relaxed);
