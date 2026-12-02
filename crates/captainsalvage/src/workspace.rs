@@ -1,6 +1,6 @@
 //! Where analysis results live. Always on the Mac, never on the examined volume.
 
-use crate::changes::{StructureChanges, StructureCopy};
+use crate::changes::{SnapshotFiles, StructureChanges, StructureCopy};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -168,6 +168,11 @@ impl Workspace {
         let baseline: Baseline = serde_json::from_str(&text).ok()?;
         let (copy, hash) = StructureCopy::load_with_hash(&self.baseline_copy_dir())?;
         (hash == baseline.structure_hash).then_some(copy)
+    }
+
+    pub(crate) fn baseline_files(&self, expected: &str) -> Option<SnapshotFiles> {
+        let baseline = SnapshotFiles::open(&self.baseline_copy_dir()).ok()?;
+        (baseline.hash() == expected).then_some(baseline)
     }
 
     pub fn read_changes(&self) -> Option<StructureChanges> {
