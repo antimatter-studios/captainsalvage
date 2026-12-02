@@ -17,6 +17,9 @@
 //! Behind the `oracle` feature, and it FAILS, never skips, when the oracles cannot run.
 #![cfg(feature = "oracle")]
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

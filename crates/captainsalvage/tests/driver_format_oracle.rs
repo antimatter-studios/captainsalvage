@@ -1,6 +1,9 @@
 //! Compare a regular-file tree written and read by Linux with the engine's layered scan and copy.
 #![cfg(feature = "oracle")]
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::export::CopyRequest;
 use captainsalvage::filesystem::FilesystemKind;
 use captainsalvage::scan::{run_scan, ScanOptions};
