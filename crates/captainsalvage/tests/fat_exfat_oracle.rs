@@ -55,7 +55,7 @@ use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::export::CopyRequest;
 use captainsalvage::scan::{run_scan, ScanOptions};
 use captainsalvage::session::Session;
-use captainsalvage::source::MemorySource;
+use captainsalvage::source::FileSource;
 use captainsalvage::workspace::Workspace;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -380,7 +380,7 @@ fn open_image(case: &Case, image: &Path, label: &str) -> Arc<Session> {
     if case.offset == 0 {
         return Session::with_source(
             Path::new("/test/oracle-image"),
-            Arc::new(MemorySource::new(std::fs::read(image).unwrap())),
+            Arc::new(FileSource::open(image).unwrap()),
             workspace(label),
         )
         .unwrap();
