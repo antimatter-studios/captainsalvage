@@ -298,6 +298,9 @@ fn app_view(name: &str, image: &Path) -> (Tree, BTreeMap<String, String>) {
             sha(&target),
         );
     }
+    // What was copied is gone before it has to reach the disk.
+    drop(session);
+    std::fs::remove_dir_all(&path).unwrap();
     (tree, copies)
 }
 

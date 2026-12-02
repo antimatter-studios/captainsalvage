@@ -133,7 +133,7 @@ build() {
     umount "$mnt"
     losetup -d "$loop"
     loop=""
-    cp "$img" "$out/$name.img"
+    cp --sparse=always "$img" "$out/$name.img"
     printf '%s\t%s\t%s\t%s\n' "$name" "$flavour" "$block" "$(stat -c %s "$img")" >>"$out/cases.tsv"
 }
 
