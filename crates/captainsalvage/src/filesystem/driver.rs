@@ -1,8 +1,9 @@
 use super::generic::GenericVolume;
 use super::{DriverDevice, FileEntry, FilesystemKind, FilesystemVolume};
 use crate::disk::{RawDisk, RegionSource};
-use anyhow::{bail, ensure, Result};
+use anyhow::{bail, ensure, Context, Result};
 use fs_core::BlockRead;
+use fs_exfat::layers::ExfatVolume;
 use fs_ntfs::file::NtfsFileAPI;
 use fs_ntfs::layers::{NtfsNode, NtfsVolume};
 use fs_ntfs::NtfsVolumeAPI;
@@ -153,11 +154,32 @@ impl<Device: DriverDevice> Driver<Device> {
         }
     }
 
-    /// Streams a file selected by its name or, on FAT and NTFS, by its path from the root.
-    pub fn copy_file_to(&self, path: &str, sink: &mut dyn Write) -> Result<()> {
-        match &self.implementation {
-            Implementation::FatFamily(volume) => volume.copy_file_to(path, sink),
-            Implementation::Ntfs(volume) => {
+    /// Opens a file-capable volume and streams a regular file by its path from the root.
+    pub fn copy_file_from(device: Device, path: &str, sink: &mut dyn Write) -> Result<()>
+    where
+        Device: 'static,
+    {
+        let boot = super::read_head(|offset, buffer| BlockRead::read_at(&device, offset, buffer))?;
+        let kind = FilesystemKind::detect_boot_sector(&boot)?;
+        match kind {
+            FilesystemKind::Erofs => {
+                let registered =
+                    super::drivers::of_kind(kind).context("EROFS driver is unavailable")?;
+                let volume = (registered.open)(Arc::new(device))?;
+                volume.copy_file_to(path, sink)?;
+            }
+            FilesystemKind::Exfat => {
+                GenericVolume::<ExfatVolume>::open(Arc::new(device))
+                    .context("opening exFAT volume")?
+                    .copy_exact_file_to(path, sink)?;
+            }
+            FilesystemKind::Fat12 | FilesystemKind::Fat16 | FilesystemKind::Fat32 => {
+                GenericVolume::<fs_fat32::Volume<Device>>::open(device)
+                    .context("opening FAT volume")?
+                    .copy_exact_file_to(path, sink)?;
+            }
+            FilesystemKind::Ntfs => {
+                let volume = GenericVolume::<NtfsVolume<Device>>::open(device)?;
                 // Use the on-disk $UpCase table for lookup and keep system files addressable.
                 let native = volume.volume().volume();
                 let file = native.open_file(path)?;
@@ -172,8 +194,9 @@ impl<Device: DriverDevice> Driver<Device> {
                     sequence: evidence.sequence,
                 };
                 volume.copy_node_to(&node, path, sink)?;
-                Ok(())
             }
+            _ => bail!("{kind} does not support filesystem cat"),
         }
+        Ok(())
     }
 }

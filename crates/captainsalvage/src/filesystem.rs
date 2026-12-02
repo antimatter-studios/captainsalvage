@@ -13,13 +13,12 @@ pub(crate) mod ntfs_salvage;
 pub mod probe;
 pub(crate) mod salvage;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, Context, Result};
 use fs_core::layers::{FileAPI, NodeKind};
 use fs_core::BlockRead;
 use generic::GenericVolume;
 use serde::Serialize;
 use std::fmt;
-use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_VOLUME_ID: AtomicU64 = AtomicU64::new(1);
@@ -901,30 +900,6 @@ impl<Device: DriverDevice> FilesystemVolume<Device> {
             }
             _ => bail!("file entry belongs to a different filesystem driver"),
         }
-    }
-
-    pub(crate) fn copy_file_to(&self, path: &str, sink: &mut dyn Write) -> Result<()> {
-        if let DriverVolume::Fat(volume) = &self.driver {
-            volume.copy_exact_file_to(path, sink)?;
-            return Ok(());
-        }
-        let files = self.root_directory()?;
-        let file = files
-            .iter()
-            .find(|file| file.name == path && !file.is_directory)
-            .context("file not found in root directory")?;
-        let mut offset = 0;
-        let mut buffer = vec![0; 64 * 1024];
-        while offset < file.size {
-            let count = self.read_file_at(file, offset, &mut buffer)?;
-            ensure!(
-                count > 0,
-                "file ended before declared size at byte {offset}"
-            );
-            sink.write_all(&buffer[..count])?;
-            offset += count as u64;
-        }
-        Ok(())
     }
 }
 
