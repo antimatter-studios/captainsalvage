@@ -270,6 +270,10 @@ impl Volume {
         &self.source
     }
 
+    pub(crate) fn into_source_and_structures(self) -> (Arc<dyn BlockSource>, StructureCopy) {
+        (self.source, self.structures)
+    }
+
     /// The ranges of this volume (`(start, end)` in its own bytes) that the health map of its source
     /// says must not be read: suspect, unreadable and reset-culprit. Empty for a source with no health
     /// map, which is every source in the command-line tools and the tests that do not make one.

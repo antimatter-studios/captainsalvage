@@ -166,8 +166,8 @@ impl Workspace {
     pub fn baseline_copy(&self) -> Option<StructureCopy> {
         let text = fs::read_to_string(self.baseline()).ok()?;
         let baseline: Baseline = serde_json::from_str(&text).ok()?;
-        StructureCopy::load(&self.baseline_copy_dir())
-            .filter(|copy| copy.hash() == baseline.structure_hash)
+        let (copy, hash) = StructureCopy::load_with_hash(&self.baseline_copy_dir())?;
+        (hash == baseline.structure_hash).then_some(copy)
     }
 
     pub fn read_changes(&self) -> Option<StructureChanges> {
@@ -189,7 +189,12 @@ impl Workspace {
             let current_hash = current.hash();
             let unchanged = baseline.structure_hash == current_hash;
             // A baseline from before copies were kept gets one now, while the disk still matches.
-            if unchanged && self.baseline_copy().is_none() {
+            if unchanged
+                && !StructureCopy::verifies_hash(
+                    &self.baseline_copy_dir(),
+                    &baseline.structure_hash,
+                )
+            {
                 current.save(&self.baseline_copy_dir())?;
             }
             return Ok(BaselineCheck {
