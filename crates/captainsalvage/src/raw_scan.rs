@@ -8,7 +8,6 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::io::Read;
 use std::path::Path;
-use std::time::Duration;
 
 mod markers;
 mod rescan;
@@ -150,7 +149,8 @@ impl ScanStore {
     pub fn open(path: &Path) -> Result<Self> {
         let _initialization = crate::catalog::lock_database_initialization(path)?;
         let connection = Connection::open(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        // As long as the catalog waits (`Catalog::open_unmigrated`): it is the same file, with the same writers.
+        connection.busy_timeout(crate::catalog::BUSY_TIMEOUT)?;
         connection.execute_batch(
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
         )?;

@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// The formats a hypothesis can name: what the app can open.
 pub const FORMATS: &[&str] = &["exFAT", "FAT12", "FAT16", "FAT32", "NTFS"];
@@ -171,7 +170,7 @@ impl HypothesisStore {
         let connection = Connection::open(path)?;
         // A catalog migration can hold the SQLite write lock while the CLI saves.
         // Match the catalog's allowance for ordinary database contention.
-        connection.busy_timeout(Duration::from_secs(30))?;
+        connection.busy_timeout(crate::catalog::BUSY_TIMEOUT)?;
         connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")?;
         connection.execute_batch(SCHEMA)?;
         connection.execute_batch(crate::catalog::SCHEMA)?;

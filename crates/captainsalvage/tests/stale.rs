@@ -21,12 +21,16 @@ use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 const MIB: u64 = 1024 * 1024;
 
-fn home() -> &'static PathBuf {
+fn home() -> MutexGuard<'static, ()> {
     static HOME: OnceLock<PathBuf> = OnceLock::new();
+    // The tests that use the home folder share its database, so they take turns. One of them saves after every two
+    // clusters, which on a busy disk keeps the others from writing for longer than the app ever waits.
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     HOME.get_or_init(|| {
         let path =
             std::env::temp_dir().join(format!("captainsalvage-stale-home-{}", std::process::id()));
@@ -34,7 +38,8 @@ fn home() -> &'static PathBuf {
         std::fs::create_dir_all(&path).unwrap();
         std::env::set_var("HOME", &path);
         path
-    })
+    });
+    turn
 }
 
 fn noise(length: usize, seed: u64) -> Vec<u8> {
@@ -512,7 +517,7 @@ fn stale_state(value: &Value) -> u64 {
 
 #[test]
 fn a_filesystem_scan_marks_its_rows_and_a_rescan_replaces_them_and_rebuilds_the_tree() {
-    home();
+    let _turn = home();
     let image = Image::new("filesystem", &exfat(21));
     let engine = Engine::default();
     let first = call(&engine, "open_source", json!({"path": image.0}));
@@ -637,7 +642,7 @@ fn a_filesystem_scan_marks_its_rows_and_a_rescan_replaces_them_and_rebuilds_the_
 
 #[test]
 fn an_interrupted_filesystem_rescan_stays_stale_and_resumes() {
-    home();
+    let _turn = home();
     let image = Image::new("filesystem-interrupted", &exfat(22));
     let engine = Engine::default();
     let first = call(&engine, "open_source", json!({"path": image.0}));
@@ -712,7 +717,7 @@ fn an_interrupted_filesystem_rescan_stays_stale_and_resumes() {
 
 #[test]
 fn the_command_line_lists_the_stale_regions_and_scans_them_again() {
-    home();
+    let _turn = home();
     let image = raw_image("cli", 31);
     let mut store = ScanStore::for_user().unwrap();
     let catalog = Catalog::for_user().unwrap();

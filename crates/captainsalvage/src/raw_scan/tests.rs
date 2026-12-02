@@ -1288,3 +1288,25 @@ fn when_nothing_names_the_drive_and_no_marker_matches_the_saved_scans_of_its_siz
     assert_eq!(resolved.matched_by, MatchedBy::New);
     assert_ne!(resolved.source.id, made.source_id);
 }
+
+/// The catalog's file has other writers (the window, the command line, an MCP client). On a busy disk one of them
+/// can keep the write lock for many seconds, and a saved scan waits for it as the catalog does.
+#[test]
+fn saving_a_scan_waits_for_another_writer_that_holds_the_lock_for_seconds() {
+    let database = Database::new();
+    let mut store = database.open();
+    let disk = disk("/dev/fixture", patterned(MARKER_BYTES as usize * 64, 7));
+    let held = std::time::Duration::from_secs(7);
+
+    let writer = Connection::open(&database.0).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(held);
+        writer.execute_batch("COMMIT").unwrap();
+    });
+    let created = store.create(&disk, 0, disk.length);
+    writer.join().unwrap();
+
+    let created = created.expect("the scan is saved once the other writer is done");
+    store.step(&disk, &created.scan_id).unwrap();
+}
