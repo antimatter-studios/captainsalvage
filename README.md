@@ -1182,7 +1182,7 @@ folder an earlier run filled.
 `chore test:coverage` (`scripts/coverage.py check`) measures what the tests run of our own code: the
 Rust engine (`crates/captainsalvage/src`) and the Tauri crate (`src-tauri/src`) with `cargo llvm-cov`,
 and our TypeScript (`src/`) with Node's coverage, and fails when a part is more than half a percentage
-point under `docs/coverage-baseline.json`. CI runs it on every pull request. The baseline when it was
+point under `docs/coverage-baseline.json`. CI runs it on every pull request that changes more than documentation. The baseline when it was
 captured (19 November 2026, v0.4.6): engine 87.28% of lines, 83.60% of regions; Tauri crate 2.09% of
 lines (the window's commands are driven by the window tests, which CI cannot run); TypeScript 98.82% of
 lines, but only of the 6 files in `src/` that the Node tests load, out of 51 (the 13,131 lines of the

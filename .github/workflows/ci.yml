@@ -9,15 +9,19 @@ name: CI
 # the tests with the test hooks and the doc tests. Each takes at most two compile jobs and two test threads, and has a
 # 90 minute timeout, because one slow run that finishes beats a fast one that is lost. Another job runs the
 # independent NTFS, FAT and exFAT oracles in a Linux VM, and one checks what the tests run of our code against its
-# baseline. Documentation-only changes skip all of it.
+# baseline.
+#
+# The job named CI reports on every pull request. `changes` says whether anything but documentation changed
+# (scripts/ci-changes.sh). When nothing else did, the jobs above are skipped and CI passes. A job that is skipped for
+# any other reason, cancelled or failed, `changes` among them, fails it (scripts/ci-verdict.sh).
 #
 # Every job takes its runner from a gate job of its own, `<job>-gate`, which runs on the runner gate
 # (`runs-on: antimatter-vps-gate`) and says which runner the job gets. The gate never fails a job, and a
 # fork's pull request gets GitHub's runner. The CI job below runs when its needs fail, so its gate does too,
 # and it falls back to `ubuntu-latest` when its gate was skipped.
 on:
+  # Not filtered by path: a required check that never reports would hold the pull request for ever.
   pull_request:
-    paths-ignore: ["**.md", "media/**", "LICENSE"]
   push:
     branches: [main]
     paths-ignore: ["**.md", "media/**", "LICENSE"]
@@ -33,7 +37,37 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes-gate:
+    runs-on: antimatter-vps-gate
+    timeout-minutes: 1
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        run: runner-gate pick linux-x64
+
+  changes:
+    # Whether anything but documentation changed. When it cannot tell, it says yes and everything runs.
+    name: changes
+    needs: changes-gate
+    runs-on: ${{ needs.changes-gate.outputs.runner }}
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      # The merge commit and its two parents, which is what the pull request changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: bash scripts/ci-changes.sh "$EVENT" >>"$GITHUB_OUTPUT"
+
   window-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -79,6 +113,8 @@ jobs:
         run: node --test --test-concurrency=1 tests/*.mjs
 
   engine-lint-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -124,6 +160,8 @@ jobs:
         run: bash scripts/changelog-check.sh
       - name: the pipeline monitor, against fixtures (no GitHub)
         run: bash scripts/tests/pipeline-monitor.sh
+      - name: when the CI job passes, and what counts as documentation
+        run: bash scripts/tests/ci-verdict.sh
       - name: every file carries the one version in VERSION
         run: python3 scripts/release.py check
       # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
@@ -145,6 +183,8 @@ jobs:
         run: cargo clippy -p captainsalvage --all-targets --locked -- -D warnings
 
   engine-tests-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -191,6 +231,8 @@ jobs:
         run: cargo test -p captainsalvage --locked --lib --bins --tests
 
   engine-hooks-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -243,6 +285,8 @@ jobs:
         run: cargo test -p captainsalvage --locked --features test-hooks --lib
 
   oracle-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -300,6 +344,8 @@ jobs:
         run: chore linux:down
 
   app-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -355,6 +401,8 @@ jobs:
           scripts/check-test-hooks.sh present target/debug/captain-salvage
 
   coverage-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -400,7 +448,7 @@ jobs:
         run: python3 scripts/coverage.py check
 
   ci-gate:
-    needs: [window, engine-lint, engine-tests, engine-hooks, app, oracle, coverage]
+    needs: [changes, window, engine-lint, engine-tests, engine-hooks, app, oracle, coverage]
     if: always()
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
@@ -412,12 +460,23 @@ jobs:
 
   ci:
     name: CI
-    needs: [window, engine-lint, engine-tests, engine-hooks, app, oracle, coverage, ci-gate]
+    needs: [changes, window, engine-lint, engine-tests, engine-hooks, app, oracle, coverage, ci-gate]
     if: always()
     runs-on: ${{ needs.ci-gate.outputs.runner || 'ubuntu-latest' }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: all passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
-          for result in '${{ needs.window.result }}' '${{ needs.engine-lint.result }}' '${{ needs.engine-tests.result }}' '${{ needs.engine-hooks.result }}' '${{ needs.app.result }}' '${{ needs.oracle.result }}' '${{ needs.coverage.result }}'; do
-            case "$result" in success) ;; *) echo "::error::a job ended with $result"; exit 1 ;; esac
-          done
+          bash scripts/ci-verdict.sh \
+            'window=${{ needs.window.result }}' \
+            'engine-lint=${{ needs.engine-lint.result }}' \
+            'engine-tests=${{ needs.engine-tests.result }}' \
+            'engine-hooks=${{ needs.engine-hooks.result }}' \
+            'app=${{ needs.app.result }}' \
+            'oracle=${{ needs.oracle.result }}' \
+            'coverage=${{ needs.coverage.result }}'
