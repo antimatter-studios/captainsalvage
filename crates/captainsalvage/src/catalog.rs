@@ -219,6 +219,10 @@ pub struct Resolution {
     pub declined: Option<SourceMatch>,
 }
 
+/// How long a connection to the app's database waits for another writer. Nobody holds the write lock while a drive is
+/// read, but a commit on a busy disk can take seconds, and several can be waiting at once.
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(30);
+
 pub struct Catalog {
     connection: Connection,
     root: PathBuf,
@@ -317,7 +321,7 @@ impl Catalog {
         // A copy of the database, before the catalog's tables are first created in it.
         let backup = migrate::backup_before_first_change(root)?;
         let connection = Connection::open(path)?;
-        connection.busy_timeout(Duration::from_secs(30))?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
         // An older app can still initialize this database without taking the file lock.
         retry_while_busy(|| {
             connection.execute_batch(
