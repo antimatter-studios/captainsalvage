@@ -268,28 +268,18 @@ fn app_view(name: &str, image: Vec<u8>) -> (Tree, BTreeMap<String, String>) {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (
-                    status.files_done as usize,
-                    status.files_failed,
-                    status.files_partial
-                ),
-                (ids.len(), 0, 0),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "{status:?}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    // The oracle checks the completed copy. The harness bounds a stuck worker.
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(
+        (
+            status.state.as_str(),
+            status.files_done as usize,
+            status.files_failed,
+            status.files_partial
+        ),
+        ("finished", ids.len(), 0, 0),
+        "{status:?}"
+    );
     let manifest =
         std::fs::read_to_string(destination.join("captain-salvage-manifest.jsonl")).unwrap();
     let mut copies = BTreeMap::new();
