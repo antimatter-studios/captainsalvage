@@ -164,7 +164,9 @@ jobs:
       - name: the pipeline monitor, against fixtures (no GitHub)
         run: bash scripts/tests/pipeline-monitor.sh
       - name: when the CI job passes, and what counts as documentation
-        run: bash scripts/tests/ci-verdict.sh
+        run: |
+          bash scripts/tests/ci-verdict.sh
+          bash scripts/tests/ci-engine-job.sh
       - name: every file carries the one version in VERSION
         run: python3 scripts/release.py check
       # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
@@ -197,8 +199,10 @@ jobs:
         run: runner-gate pick linux-x64
 
   engine-tests:
-    # `cargo test -p captainsalvage --locked` is these targets and the doc tests of the job after this one: the library, the
-    # binaries and every integration test.
+    # The library, the binaries, every integration test and the doc tests, then the engine with the test hooks, which
+    # only the window tests' build has. One job, so there is one setup and one build cache: one step per command, so a
+    # job that is lost says which command it was running. Each also runs after a failure above it, so one failing part
+    # does not hide the next.
     name: engine tests
     needs: engine-tests-gate
     runs-on: ${{ needs.engine-tests-gate.outputs.runner }}
@@ -233,54 +237,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
             -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg
+      - name: ready to test
+        id: ready
+        run: cargo --version
       - name: test the engine
         run: cargo test -p captainsalvage --locked --lib --bins --tests
-
-  engine-hooks-gate:
-    needs: changes
-    if: needs.changes.outputs.code != 'false'
-    runs-on: antimatter-vps-gate
-    timeout-minutes: 1
-    outputs:
-      runner: ${{ steps.pick.outputs.runner }}
-    steps:
-      - id: pick
-        run: runner-gate pick linux-x64
-
-  engine-hooks:
-    # The doc tests of the engine, and the engine with the test hooks, which only the window tests' build has: one step per
-    # command, so a job that is lost says which command it was running.
-    name: engine tests with the test hooks
-    needs: engine-hooks-gate
-    runs-on: ${{ needs.engine-hooks-gate.outputs.runner }}
-    # The self-hosted runner is small and was lost under a full load: two compile jobs and two test threads at most.
-    # One slow run that finishes beats a fast one that is lost, so the timeout is long.
-    env:
-      CARGO_BUILD_JOBS: "2"
-      RUST_TEST_THREADS: "2"
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable, 2026-09-27
-        with:
-          toolchain: 1.95.0
-          components: clippy
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - name: install Python when missing
-        run: |
-          if ! command -v python3 >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y python3
-          fi
       - name: test the engine's doc tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p captainsalvage --locked --doc
       - name: lint the engine with the test hooks
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy -p captainsalvage --all-targets --locked --features test-hooks -- -D warnings
       - name: test the test hooks
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p captainsalvage --locked --features test-hooks --test test_hooks
       - name: test the engine's own tests with the test hooks
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p captainsalvage --locked --features test-hooks --lib
 
   oracle-gate:
@@ -427,7 +399,7 @@ jobs:
         run: python3 scripts/coverage.py check
 
   ci-gate:
-    needs: [changes, window, engine-lint, engine-tests, engine-hooks, app, oracle]
+    needs: [changes, window, engine-lint, engine-tests, app, oracle]
     if: always()
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
@@ -439,7 +411,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, window, engine-lint, engine-tests, engine-hooks, app, oracle, ci-gate]
+    needs: [changes, window, engine-lint, engine-tests, app, oracle, ci-gate]
     if: always()
     runs-on: ${{ needs.ci-gate.outputs.runner || 'ubuntu-latest' }}
     steps:
@@ -455,6 +427,5 @@ jobs:
             'window=${{ needs.window.result }}' \
             'engine-lint=${{ needs.engine-lint.result }}' \
             'engine-tests=${{ needs.engine-tests.result }}' \
-            'engine-hooks=${{ needs.engine-hooks.result }}' \
             'app=${{ needs.app.result }}' \
             'oracle=${{ needs.oracle.result }}'
