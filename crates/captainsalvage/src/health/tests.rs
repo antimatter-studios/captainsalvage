@@ -842,37 +842,6 @@ fn read_disk(disk: &RawDisk, offset: u64) -> io::Result<()> {
     disk.source.read_exact_at(offset, &mut [0u8; 4096])
 }
 
-/// Counts how often this thread waits for the disk. In this test program libc's two calls are these, for our code and
-/// for the bundled SQLite alike, and they still make the kernel's own call. Nothing outside the test program has them.
-#[cfg(target_os = "linux")]
-mod disk_waits {
-    use std::{cell::Cell, ffi::c_int};
-
-    thread_local! {
-        static MADE: Cell<u64> = const { Cell::new(0) };
-    }
-
-    pub fn made() -> u64 {
-        MADE.get()
-    }
-
-    fn wait(fd: c_int, call: libc::c_long) -> c_int {
-        MADE.set(MADE.get() + 1);
-        // SAFETY: the call takes one descriptor and reads no memory of ours.
-        unsafe { libc::syscall(call, fd) as c_int }
-    }
-
-    #[unsafe(no_mangle)]
-    pub extern "C" fn fsync(fd: c_int) -> c_int {
-        wait(fd, libc::SYS_fsync)
-    }
-
-    #[unsafe(no_mangle)]
-    pub extern "C" fn fdatasync(fd: c_int) -> c_int {
-        wait(fd, libc::SYS_fdatasync)
-    }
-}
-
 #[test]
 fn journaling_a_read_costs_microseconds_not_a_disk_flush() {
     let root = Root::new();
@@ -881,7 +850,7 @@ fn journaling_a_read_costs_microseconds_not_a_disk_flush() {
     let health = health_of(&drive, &store);
     let _journal = health.journal_scope();
     #[cfg(target_os = "linux")]
-    let before = disk_waits::made();
+    let before = crate::no_sync::disk_waits();
     #[cfg(not(target_os = "linux"))]
     let started = Instant::now();
     for index in 0..500u64 {
@@ -894,7 +863,7 @@ fn journaling_a_read_costs_microseconds_not_a_disk_flush() {
     {
         // The catalog was written above, so a count that stays at zero would count nothing.
         assert!(before > 0, "the disk waits are not counted");
-        let waits = disk_waits::made() - before;
+        let waits = crate::no_sync::disk_waits() - before;
         assert!(waits < 50, "{waits} disk waits in 500 journaled reads");
     }
     #[cfg(not(target_os = "linux"))]

@@ -1,6 +1,8 @@
 //! Integration tests that can share a process.
 
 mod fat_support;
+#[cfg(target_os = "linux")]
+mod no_sync;
 mod ntfs_support;
 #[path = "parity/support.rs"]
 mod parity_support;

@@ -1,4 +1,7 @@
 //! FAT file extents and copies come from the driver's walk: what a deleted file's copy holds, and how it is marked.
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::export::CopyRequest;
 use captainsalvage::filesystem::generic::GenericVolume;

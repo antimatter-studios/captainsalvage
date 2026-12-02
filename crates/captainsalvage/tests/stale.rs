@@ -6,6 +6,9 @@
 //! kept in a throwaway home folder; the sources are only written by the tests, to play the part
 //! of a mount, and never by the app.
 
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::catalog::Catalog;
 use captainsalvage::disk::RawDisk;
 use captainsalvage::engine::{Engine, AUTHOR_CLAUDE, AUTHOR_USER};

@@ -31,6 +31,9 @@ pub mod media;
 pub mod mount;
 pub mod mountblock;
 pub mod mounttable;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../tests/no_sync/mod.rs"]
+mod no_sync;
 pub mod ntfs_journal;
 pub mod opening;
 pub mod privacy;

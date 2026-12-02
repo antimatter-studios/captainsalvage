@@ -1,4 +1,7 @@
 //! The generic adapter over rust-fs-core's layers, run beside the FAT adapter the app uses, on the same images.
+#[cfg(target_os = "linux")]
+mod no_sync;
+
 use captainsalvage::filesystem::generic::GenericVolume;
 use captainsalvage::filesystem::FilesystemKind;
 use captainsalvage::scan::{run_scan, ScanOptions};
