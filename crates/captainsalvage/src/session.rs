@@ -799,6 +799,19 @@ impl Session {
         action(&*self.lock_database()?)
     }
 
+    /// Observes SQLite work on this session's map connection.
+    #[doc(hidden)]
+    pub fn set_map_progress_handler(
+        &self,
+        interval: i32,
+        handler: impl FnMut() -> bool + Send + 'static,
+    ) -> Result<()> {
+        self.lock_database()?
+            .connection
+            .progress_handler(interval, Some(handler))?;
+        Ok(())
+    }
+
     fn whole_source(&self) -> Result<Arc<FileSource>> {
         let mut guard = self
             .whole_disk

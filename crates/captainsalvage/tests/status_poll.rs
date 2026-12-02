@@ -13,20 +13,16 @@ use captainsalvage::workspace::Workspace;
 use fs_exfat::fixtures::{bitmap_entry, upcase_entry, Builder, BITMAP_CLUSTER, ROOT_CLUSTER};
 use fs_exfat::primitives::{bitmap_location, BootSector, FAT_END};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 /// File test results in the made-up map.
 const TESTS: u32 = 300_000;
-/// What a status call may take on average, with a map of that size. Before the fix of #254 one call
-/// took about 184 ms; after it, about 2 ms. Shared CI machines stall now and then, so a single call is
-/// judged against the looser `SLOWEST_BUDGET` and the average against this one.
-const STATUS_BUDGET: Duration = Duration::from_millis(25);
-/// What the slowest single status call may take: still below the 184 ms the unfixed poll needed.
-const SLOWEST_BUDGET: Duration = Duration::from_millis(150);
+/// Allow 1,000 SQLite instructions for the indexed status lookups on a warm poll.
+const MAX_SQLITE_INSTRUCTIONS: usize = 1_000;
 const POLLS: usize = 20;
 
-/// The tests time calls, so they take turns.
+/// The tests observe process-wide activity, so they take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
 fn volume() -> Vec<u8> {
@@ -109,24 +105,42 @@ fn large_map(label: &str) -> (PathBuf, (u64, u64, u64)) {
 }
 
 #[test]
-fn a_status_poll_over_a_large_map_is_fast_and_starts_no_process() {
+fn a_status_poll_over_a_large_map_does_bounded_work() {
     let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let (folder, counts) = large_map("poll");
-    let opened = Instant::now();
     let session = open(&folder);
-    println!(
-        "opening the session over {TESTS} file test results took {:?}",
-        opened.elapsed()
-    );
     let processes = captainsalvage::proc::processes_started();
-    let mut slowest = Duration::ZERO;
-    let mut total = Duration::ZERO;
-    for poll in 0..POLLS {
-        let started = Instant::now();
+
+    // The first poll counts the old results through the covering index and caches the result.
+    let first = session.status().unwrap();
+    assert_eq!(
+        (
+            first.file_tests.passed,
+            first.file_tests.damaged,
+            first.file_tests.untested
+        ),
+        counts
+    );
+    let progress = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&progress);
+    session
+        .set_map_progress_handler(1, move || {
+            observed.fetch_add(1, Ordering::Relaxed);
+            false
+        })
+        .unwrap();
+
+    for poll in 1..=POLLS {
         let status = session.status().unwrap();
-        let took = started.elapsed();
-        slowest = slowest.max(took);
-        total += took;
+        let instructions = progress.swap(0, Ordering::Relaxed);
+        assert!(
+            instructions <= MAX_SQLITE_INSTRUCTIONS,
+            "poll {poll} used {instructions} SQLite instructions, over {MAX_SQLITE_INSTRUCTIONS}"
+        );
+        assert_eq!(
+            status.reads.operations, first.reads.operations,
+            "poll {poll}"
+        );
         assert_eq!(
             (
                 status.file_tests.passed,
@@ -136,17 +150,7 @@ fn a_status_poll_over_a_large_map_is_fast_and_starts_no_process() {
             counts,
             "poll {poll}"
         );
-        assert!(
-            took <= SLOWEST_BUDGET,
-            "poll {poll} of status took {took:?}, over {SLOWEST_BUDGET:?}"
-        );
     }
-    let average = total / POLLS as u32;
-    println!("status over {TESTS} file test results: slowest {slowest:?}, average {average:?} over {POLLS} polls");
-    assert!(
-        average <= STATUS_BUDGET,
-        "a status call took {average:?} on average over {POLLS} polls, over {STATUS_BUDGET:?}"
-    );
     assert_eq!(
         captainsalvage::proc::processes_started(),
         processes,
