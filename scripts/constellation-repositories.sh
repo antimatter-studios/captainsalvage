@@ -6,6 +6,8 @@
 # interface they all implement, and the two test harnesses host the oracles the app and
 # the drivers are checked against, so their defects block work here too. The rust-img
 # crates read the disk image formats (QCOW2, VHD, VHDX, VMDK) the drivers sit on.
+# rust-disk-partitions finds the partitions and volumes on a disk, rust-blk-probe is the
+# former home of its block-device probe, and rust-lzo1x is the LZO1X decompressor.
 CONSTELLATION_REPOSITORIES=(
     "captainsalvage:antimatter-studios/captainsalvage"
     "rust-fs-core:antimatter-studios/rust-fs-core"
@@ -24,4 +26,7 @@ CONSTELLATION_REPOSITORIES=(
     "rust-img-vhd:antimatter-studios/rust-img-vhd"
     "rust-img-vhdx:antimatter-studios/rust-img-vhdx"
     "rust-img-vmdk:antimatter-studios/rust-img-vmdk"
+    "rust-disk-partitions:antimatter-studios/rust-disk-partitions"
+    "rust-blk-probe:antimatter-studios/rust-blk-probe"
+    "rust-lzo1x:antimatter-studios/rust-lzo1x"
 )
