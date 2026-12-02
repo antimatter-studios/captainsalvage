@@ -1,5 +1,5 @@
 use super::{
-    export_parent, hex_digest, open_regions, publish_directory, snapshot_compare::visit_fat32_root,
+    export_parent, hex_digest, open_regions, publish_new_path, snapshot_compare::visit_fat32_root,
     SnapshotFiles, Stage, StructureManifest, MANIFEST_FILE, MANIFEST_VERSION, REGIONS_V1,
     SNAPSHOT_IO_BYTES,
 };
@@ -92,7 +92,7 @@ impl SnapshotFiles {
         output.flush()?;
         output.get_ref().sync_all()?;
         File::open(&stage.path)?.sync_all()?;
-        publish_directory(&stage.path, destination).context("publishing FAT snapshot")?;
+        publish_new_path(&stage.path, destination).context("publishing FAT snapshot")?;
         stage.owns_path = false;
         File::open(parent)?.sync_all()?;
         Ok(hex_digest(&digest.finalize()))

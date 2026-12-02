@@ -237,7 +237,7 @@ impl SnapshotFiles {
             target.sync_all()?;
         }
         File::open(&stage.path)?.sync_all()?;
-        publish_directory(&stage.path, destination).context("publishing snapshot export")?;
+        publish_new_path(&stage.path, destination).context("publishing snapshot export")?;
         stage.owns_path = false;
         File::open(parent)?.sync_all()?;
         Ok(())
@@ -273,7 +273,7 @@ impl SnapshotFiles {
         writer.write_all(b"\n")?;
         writer.flush()?;
         writer.get_ref().sync_all()?;
-        fs::hard_link(&report, destination).context("publishing snapshot comparison")?;
+        publish_new_path(&report, destination).context("publishing snapshot comparison")?;
         File::open(parent)?.sync_all()?;
         Ok(())
     }
@@ -325,7 +325,7 @@ impl Drop for Stage {
     }
 }
 
-fn publish_directory(stage: &Path, destination: &Path) -> io::Result<()> {
+fn publish_new_path(stage: &Path, destination: &Path) -> io::Result<()> {
     let stage = CString::new(stage.as_os_str().as_bytes())?;
     let destination = CString::new(destination.as_os_str().as_bytes())?;
     // SAFETY: both paths are live, NUL-terminated strings. Neither platform
