@@ -180,7 +180,7 @@ fn candidate_of<D: DeserializeOwned>(record: &DriverRecord) -> Result<Candidate<
 impl<V> DriverAccess for GenericVolume<V>
 where
     V: OpenVolume + PrimitiveAPI + FileAPI + Send + Sync,
-    <V as PrimitiveAPI>::Adapter: SalvageAdapter + Sized,
+    <V as PrimitiveAPI>::Adapter: SalvageAdapter + Send + Sync + Sized,
 {
     fn format(&self) -> &'static str {
         GenericVolume::format(self)
@@ -222,11 +222,9 @@ where
             return Ok(());
         }
         let range = Extent::new(range.offset, range.length.min(available));
-        let adapter = self.volume().adapter()?;
+        let adapter = self.adapter()?;
         let mut found: Vec<Candidate<<V::Adapter as SalvageAdapter>::Detail>> = Vec::new();
-        self.volume()
-            .salvage()?
-            .find_candidates(range, &mut found)?;
+        adapter.find_candidates(source, range, &mut found)?;
         for candidate in &found {
             let record = record_of(adapter.candidate_id(candidate), candidate)?;
             if sink(record).is_break() {
@@ -353,7 +351,7 @@ fn probe_as<V: OpenVolume>(source: &dyn BlockRead) -> Result<Probe> {
 fn open_as<V>(source: Arc<dyn BlockRead>) -> Result<Box<dyn DriverAccess>>
 where
     V: OpenVolume<Source = Arc<dyn BlockRead>> + PrimitiveAPI + FileAPI + Send + Sync + 'static,
-    <V as PrimitiveAPI>::Adapter: SalvageAdapter + Sized,
+    <V as PrimitiveAPI>::Adapter: SalvageAdapter + Send + Sync + Sized,
 {
     Ok(Box::new(GenericVolume::<V>::open_for_salvage(source)?))
 }
@@ -369,7 +367,7 @@ impl RegisteredDriver {
     ) -> Self
     where
         V: OpenVolume<Source = Arc<dyn BlockRead>> + PrimitiveAPI + FileAPI + Send + Sync + 'static,
-        V::Adapter: SalvageAdapter + Sized,
+        V::Adapter: SalvageAdapter + Send + Sync + Sized,
     {
         Self {
             kind,
