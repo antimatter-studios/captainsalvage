@@ -162,9 +162,9 @@ impl<Device: DriverDevice> Driver<Device> {
         let boot = super::read_head(|offset, buffer| BlockRead::read_at(&device, offset, buffer))?;
         let kind = FilesystemKind::detect_boot_sector(&boot)?;
         match kind {
-            FilesystemKind::Erofs => {
-                let registered =
-                    super::drivers::of_kind(kind).context("EROFS driver is unavailable")?;
+            FilesystemKind::Ext4 | FilesystemKind::Erofs => {
+                let registered = super::drivers::of_kind(kind)
+                    .with_context(|| format!("{kind} driver is unavailable"))?;
                 let volume = (registered.open)(Arc::new(device))?;
                 volume.copy_file_to(path, sink)?;
             }
