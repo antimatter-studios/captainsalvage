@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The engine's one test job still runs every command, and nothing in it is skipped or forgiven.
+# The engine's one job runs the tests and repository checks, including after an earlier check fails.
 #
 #   bash scripts/tests/ci-engine-job.sh [WORKFLOW]
 #
@@ -11,7 +11,10 @@ fails=0
 fail() { echo "FAIL  $*" >&2; fails=$((fails + 1)); }
 
 job="$(sed -n '/^  engine-tests:$/,/^  [a-z][a-z-]*:$/p' "$yml")"
-grep -q '^  engine-hooks' "$yml" && fail "the hooks have a job of their own again"
+grep -Eq '^  engine-(hooks|lint)(-gate)?:$' "$yml" && fail "the engine sets up Rust in its own lint or hooks job again"
+for action in dtolnay/rust-toolchain Swatinem/rust-cache; do
+    [ "$(grep -cF "uses: $action@" <<<"$job")" -eq 1 ] || fail "expected one $action in the engine job"
+done
 grep -q 'continue-on-error' <<<"$job" && fail "a failure is forgiven"
 [ "$(grep -c '^        id: ready$' <<<"$job")" -eq 1 ] || fail "no step says the job is ready"
 first=1
@@ -31,6 +34,14 @@ cargo clippy -p captainsalvage --all-targets --locked --features test-hooks -- -
 eatmydata cargo test -p captainsalvage --locked --features test-hooks --test test_hooks -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
 eatmydata cargo test -p captainsalvage --locked --features test-hooks --lib -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
 COMMANDS
+while read -r command; do
+    [ "$(grep -cxF "        run: $command" <<<"$job")" -eq 1 ] || fail "not run exactly once: $command"
+    grep -B1 -xF "        run: $command" <<<"$job" | grep -qxF \
+        "        if: \${{ !cancelled() && steps.rust.outcome == 'success' }}" || fail "can be skipped: $command"
+done <<'COMMANDS'
+cargo fmt --all --check
+cargo clippy -p captainsalvage --all-targets --locked -- -D warnings
+COMMANDS
 verdict="$(sed -n '/^  ci:$/,$p' "$yml")"
 grep -q '^    needs: .*engine-tests' <<<"$verdict" || fail "the verdict does not wait for the job"
 grep -q 'engine-tests=\${{ needs.engine-tests.result }}' <<<"$verdict" || fail "the verdict does not judge the job"
@@ -49,6 +60,8 @@ done <<'BREAKS'
 the doc tests are gone|/run: cargo test .*--doc$/d
 the hooks' own test is gone|/--test test_hooks --/d
 the hooks' library tests are gone|/--features test-hooks --lib --/d
+the default engine is not linted|/run: cargo clippy .* --locked -- -D warnings$/d
+the engine is not checked for formatting|/run: cargo fmt --all --check$/d
 the hooks are not linted|/--features test-hooks -- -D warnings$/d
 the engine is not tested|/eatmydata.*--lib --bins --tests/d
 a step stops after a failure|s/!cancelled() && steps.ready/success() \&\& steps.ready/

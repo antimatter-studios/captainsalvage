@@ -3,13 +3,9 @@ name: CI
 # The engine and the window build run on Linux, where minutes cost a tenth of macOS's on a
 # private repository. Only what needs macOS runs there: the app itself, which links macOS
 # frameworks, the Finder extension and the release tools. The job named CI waits for all of them,
-# so branch protection keeps one required check. The engine and the window are four jobs that run side by side, each
-# well under the time the self-hosted runner lets a job live (it was lost at about 18 to 28 minutes, and left no log,
-# while engine and window were one job of about 20): the window, the engine's lint and checks, the engine's tests, and
-# the tests with the test hooks and the doc tests. Each takes at most two compile jobs and two test threads, and has a
-# 90 minute timeout, because one slow run that finishes beats a fast one that is lost. Another job runs the
-# independent NTFS, FAT and exFAT oracles in a Linux VM, and one checks what the tests run of our code against its
-# baseline.
+# so branch protection keeps one required check. The engine's checks and tests share one Linux job and one Rust
+# setup and cache. The window runs separately. The engine job takes at most two compile jobs and two test threads.
+# The independent filesystem oracles use a Linux VM, and the macOS job also measures coverage against the baseline.
 #
 # The job named CI reports on every pull request. `changes` says whether anything but documentation changed
 # (scripts/ci-changes.sh). When nothing else did, the jobs above are skipped and CI passes. A job that is skipped for
@@ -115,79 +111,6 @@ jobs:
       - name: test the window serially to avoid contention in the raw-disk benchmark
         run: node --test --test-concurrency=1 tests/*.mjs
 
-  engine-lint-gate:
-    needs: changes
-    if: needs.changes.outputs.code != 'false'
-    runs-on: antimatter-vps-gate
-    timeout-minutes: 1
-    outputs:
-      runner: ${{ steps.pick.outputs.runner }}
-    steps:
-      - id: pick
-        run: runner-gate pick linux-x64
-
-  engine-lint:
-    # What the engine and the repository are checked for without running the engine's tests: the fragments, the one version,
-    # the release notes' words, the licences, formatting and the lint. npm packages are installed because the licence list
-    # reads the ones the window bundles.
-    name: engine lint
-    needs: engine-lint-gate
-    runs-on: ${{ needs.engine-lint-gate.outputs.runner }}
-    # The self-hosted runner is small and was lost under a full load: two compile jobs and two test threads at most.
-    # One slow run that finishes beats a fast one that is lost, so the timeout is long.
-    env:
-      CARGO_BUILD_JOBS: "2"
-      RUST_TEST_THREADS: "2"
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable, 2026-09-27
-        with:
-          toolchain: 1.95.0
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: install Python when missing
-        run: |
-          if ! command -v python3 >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y python3
-          fi
-      - name: unreleased changes are fragments
-        run: bash scripts/changelog-check.sh
-      - name: the pipeline monitor, against fixtures (no GitHub)
-        run: bash scripts/tests/pipeline-monitor.sh
-      - name: when the CI job passes, and what counts as documentation
-        run: |
-          bash scripts/tests/ci-verdict.sh
-          bash scripts/tests/ci-engine-job.sh
-          bash scripts/tests/run-named-tests.sh
-      - name: every file carries the one version in VERSION
-        run: python3 scripts/release.py check
-      # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
-      # request that wrote them, and the cut stage of scripts/create-release is what refuses them.
-      - name: release notes avoid the retired words (warning only)
-        run: python3 scripts/release.py notes-check
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
-        with:
-          tool: cargo-deny@0.20.2
-      - name: every library has an allowed license
-        run: |
-          python3 scripts/test_licenses.py
-          cargo deny --locked check licenses
-          python3 scripts/licenses.py check
-          python3 scripts/licenses.py current
-      - name: formatting
-        run: cargo fmt --all --check
-      - name: lint the engine
-        run: cargo clippy -p captainsalvage --all-targets --locked -- -D warnings
-
   engine-tests-gate:
     needs: changes
     if: needs.changes.outputs.code != 'false'
@@ -200,10 +123,8 @@ jobs:
         run: runner-gate pick linux-x64
 
   engine-tests:
-    # The library, the binaries, every integration test and the doc tests, then the engine with the test hooks, which
-    # only the window tests' build has. One job, so there is one setup and one build cache: one step per command, so a
-    # job that is lost says which command it was running. Each also runs after a failure above it, so one failing part
-    # does not hide the next.
+    # Run the engine's tests, both Clippy variants and the repository checks on one Rust setup and build cache.
+    # After setup, the independent checks run even when an earlier check failed.
     name: engine tests
     needs: engine-tests-gate
     runs-on: ${{ needs.engine-tests-gate.outputs.runner }}
@@ -218,11 +139,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable, 2026-09-27
+        id: rust
         with:
           toolchain: 1.95.0
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: install Python when missing
+        id: python
         run: |
           if ! command -v python3 >/dev/null; then
             sudo apt-get update
@@ -261,6 +184,53 @@ jobs:
       - name: test the engine's own tests with the test hooks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: eatmydata cargo test -p captainsalvage --locked --features test-hooks --lib -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+      - name: unreleased changes are fragments
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: bash scripts/changelog-check.sh
+      - name: the pipeline monitor, against fixtures (no GitHub)
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: bash scripts/tests/pipeline-monitor.sh
+      - name: when the CI job passes, and what counts as documentation
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: |
+          bash scripts/tests/ci-verdict.sh
+          bash scripts/tests/ci-engine-job.sh
+          bash scripts/tests/run-named-tests.sh
+      - name: every file carries the one version in VERSION
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: python3 scripts/release.py check
+      # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
+      # request that wrote them, and the cut stage of scripts/create-release is what refuses them.
+      - name: release notes avoid the retired words (warning only)
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: python3 scripts/release.py notes-check
+      - name: formatting
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        run: cargo fmt --all --check
+      - name: lint the engine
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        run: cargo clippy -p captainsalvage --all-targets --locked -- -D warnings
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        id: lint-node
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        id: lint-npm
+        if: ${{ !cancelled() && steps.lint-node.outcome == 'success' }}
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        id: lint-deny
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        with:
+          tool: cargo-deny@0.20.2
+      - name: every library has an allowed license
+        if: ${{ !cancelled() && steps.lint-npm.outcome == 'success' && steps.lint-deny.outcome == 'success' && steps.python.outcome == 'success' }}
+        run: |
+          python3 scripts/test_licenses.py
+          cargo deny --locked check licenses
+          python3 scripts/licenses.py check
+          python3 scripts/licenses.py current
 
   oracle-gate:
     needs: changes
@@ -409,7 +379,7 @@ jobs:
         run: python3 scripts/coverage.py check
 
   ci-gate:
-    needs: [changes, window, engine-lint, engine-tests, app, oracle]
+    needs: [changes, window, engine-tests, app, oracle]
     if: always()
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
@@ -421,7 +391,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, window, engine-lint, engine-tests, app, oracle, ci-gate]
+    needs: [changes, window, engine-tests, app, oracle, ci-gate]
     if: always()
     runs-on: ${{ needs.ci-gate.outputs.runner || 'ubuntu-latest' }}
     steps:
@@ -435,7 +405,6 @@ jobs:
         run: |
           bash scripts/ci-verdict.sh \
             'window=${{ needs.window.result }}' \
-            'engine-lint=${{ needs.engine-lint.result }}' \
             'engine-tests=${{ needs.engine-tests.result }}' \
             'app=${{ needs.app.result }}' \
             'oracle=${{ needs.oracle.result }}'
