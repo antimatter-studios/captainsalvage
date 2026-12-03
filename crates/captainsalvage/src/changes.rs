@@ -585,6 +585,7 @@ pub fn compare_volume(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::FileExt;
     use std::process::Command;
 
     fn peak_rss_kib() -> u64 {
@@ -825,6 +826,91 @@ mod tests {
         assert!(
             output.status.success(),
             "snapshot comparison failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn opening_the_fat_overlay_uses_bounded_extra_memory() {
+        use crate::filesystem::fat_generic::FatBackend;
+        use crate::source::FileSource;
+        use crate::volume::Volume;
+        use std::sync::Arc;
+
+        const CHILD_DIR: &str = "CAPTAINSALVAGE_SNAPSHOT_OVERLAY_TEST_DIR";
+        const FAT_BYTES: usize = 16 * 1024 * 1024;
+        const EXTRA_RSS_LIMIT_KIB: u64 = 40 * 1024;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let mut copy = fat32_copy(FAT_BYTES, 2);
+            copy.fat.fill(0);
+            for table in copy.fat.chunks_exact_mut(FAT_BYTES) {
+                for (cluster, value) in [
+                    (0, 0x0fff_fff8u32),
+                    (1, 0x0fff_ffff),
+                    (2, 0x0fff_ffff),
+                    (3, 7),
+                    (7, 0x0fff_ffff),
+                ] {
+                    table[cluster * 4..cluster * 4 + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+            copy.root.fill(0);
+            copy.root[..11].copy_from_slice(b"SPLIT   BIN");
+            copy.root[11] = 0x20;
+            copy.root[26] = 3;
+            copy.root[28..32].copy_from_slice(&8192u32.to_le_bytes());
+            let boot = fs_fat32::BootSector::parse(&copy.main).unwrap();
+            let path = Path::new(&dir).join("volume.img");
+            let image = fs::File::create(&path).unwrap();
+            image.set_len(u64::from(boot.total_sectors) * 512).unwrap();
+            image
+                .write_all_at(&copy.root, u64::from(boot.first_data_sector) * 512)
+                .unwrap();
+            drop(image);
+            let source = Arc::new(FileSource::open(&path).unwrap());
+
+            let before = peak_rss_kib();
+            let volume = Volume::from_structures_with(source, copy, FatBackend::Generic)
+                .expect("open with the snapshot's boot and FAT");
+            let after = peak_rss_kib();
+            let growth = after.saturating_sub(before);
+            println!("overlay_rss_kib before={before} after={after} growth={growth}");
+            assert_eq!(volume.fat_adapter(), FatBackend::Generic);
+            // The generic driver reads the directory itself. An empty slice prevents the
+            // legacy fallback from supplying the entry if the generic walk cannot read it.
+            let entries = volume.sets_in_cluster(2, &[], 0);
+            let entry = entries
+                .iter()
+                .find(|entry| entry.name.eq_ignore_ascii_case("SPLIT.BIN"))
+                .expect("the generic driver found the fragmented file");
+            let walk = entry
+                .walk
+                .as_ref()
+                .expect("the driver followed the saved FAT");
+            assert!(!walk.guessed);
+            assert_eq!(walk.extents, [(3, 1), (7, 1)]);
+            assert!(
+                growth < EXTRA_RSS_LIMIT_KIB,
+                "the FAT overlay added {growth} KiB to peak RSS"
+            );
+            return;
+        }
+
+        let dir = folder("bounded-overlay");
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "changes::tests::opening_the_fat_overlay_uses_bounded_extra_memory",
+                "--nocapture",
+            ])
+            .env(CHILD_DIR, &dir)
+            .output()
+            .expect("run the isolated overlay open");
+        fs::remove_dir_all(&dir).unwrap();
+        print!("{}", String::from_utf8_lossy(&output.stdout));
+        assert!(
+            output.status.success(),
+            "snapshot overlay failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }

@@ -171,7 +171,7 @@ fn boot_sector_outputs_match_the_pre_driver_reference() {
                 vec![0; SECTOR * fs_exfat::primitives::BOOT_REGION_SECTORS as usize],
             ),
         ] {
-            let mut structures = original.clone();
+            let mut structures = original.as_ref().clone();
             if backup {
                 structures.backup = sector;
             } else {
@@ -185,7 +185,7 @@ fn boot_sector_outputs_match_the_pre_driver_reference() {
                 json!({"error": format!("{error:#}"), "reason": error.root_cause().to_string()}),
             );
         }
-        let mut structures = original.clone();
+        let mut structures = original.as_ref().clone();
         let sector = if backup {
             &mut structures.backup
         } else {
