@@ -4,7 +4,7 @@ file, and the copy makes it empty, beside nothing that was deleted. Needs emptyf
 README). Copies only into this folder."""
 import json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import SCRATCH, call, check, finish, js, probe, scan_and_reopen, start, wait_for
+from harness import SCRATCH, call, check, finish, js, probe, scan_and_reopen, start, wait_for, wait_for_copy
 OUT = os.path.join(SCRATCH, 'empty-export-out')
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
@@ -30,8 +30,8 @@ try:
     check('the plan counts one file', wait_for("document.querySelector('.export-dialog .copy-total-line strong')?.textContent.startsWith('1 ')"), True)
     check('Export is offered for one file', probe("[...document.querySelectorAll('.export-dialog .primary')].map((b) => [b.textContent, b.disabled])"), [['Export 1 files', False]])
     js("document.querySelector('.export-dialog .primary')?.click()")
+    status = wait_for_copy()
     check('the copy finishes', wait_for("document.querySelector('.export-dialog .copy-progress strong')?.textContent === 'Copy finished'"), True)
-    status = call('copy_status')
     check('one file made, none failed or partial', (status['filesDone'], status['filesFailed'], status['filesPartial']), (1, 0, 0))
     made = os.path.join(OUT, 'empty.txt')
     check('an empty file arrived', (os.path.isfile(made), os.path.getsize(made) if os.path.isfile(made) else None), (True, 0))

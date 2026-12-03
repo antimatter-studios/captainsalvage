@@ -69,6 +69,26 @@ def wait_for(expression, seconds=60):
     return False
 
 
+def wait_for_copy(idle_seconds=120):
+    """Observe the app's copy worker from the test process."""
+    previous = None
+    last_progress = time.monotonic()
+    while True:
+        status = call('copy_status')
+        if status.get('state') == 'finished':
+            return status
+        if status.get('state') not in ('', 'running'):
+            raise SystemExit(f'copy did not finish: {status!r}')
+        now = time.monotonic()
+        counters = tuple(status.get(name, 0) for name in ('bytesDone', 'filesDone', 'filesSkipped', 'filesFailed'))
+        if counters != previous:
+            previous = counters
+            last_progress = now
+        if now - last_progress >= idle_seconds:
+            raise SystemExit(f'copy worker made no progress for {idle_seconds}s: {status!r}')
+        time.sleep(0.1)
+
+
 def require_test_hooks(binary):
     """Stops a test that was pointed at a build without the test hooks (the shipped app has none:
     it cannot run script in its window). Build the right one with scripts/build-test-app.sh, which
