@@ -20,7 +20,7 @@ image="$work/volume.img"
 
 unmount() {
     if [ -n "$fuse_pid" ]; then
-        fusermount3 -u "$mountpoint"
+        fusermount3 -u "$mountpoint" || return
         # The pinned reference tool can exit nonzero while shutting down a read-only mount.
         wait "$fuse_pid" || true
         fuse_pid=
