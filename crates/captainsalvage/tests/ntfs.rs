@@ -437,17 +437,10 @@ fn compressed_and_encrypted_streams_are_listed_but_never_zero_filled_or_copied()
                 ..request
             })
             .unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        loop {
-            let status = session.copy_status().unwrap();
-            if status.state == "finished" {
-                assert_eq!(status.files_failed, 1, "{status:?}");
-                assert_eq!(status.files_done, 0, "{status:?}");
-                break;
-            }
-            assert!(std::time::Instant::now() < deadline, "{status:?}");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let status = session.wait_for_copy().unwrap();
+        assert_eq!(status.state, "finished", "{status:?}");
+        assert_eq!(status.files_failed, 1, "{status:?}");
+        assert_eq!(status.files_done, 0, "{status:?}");
         assert!(
             !destination.join("Volume root/docs/big.bin").exists()
                 && !destination.join("Volume root/big.bin").exists(),
@@ -1880,24 +1873,13 @@ fn a_copy_of_an_ntfs_file_with_an_unreadable_stretch_writes_zeros_there_and_name
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (status.files_done, status.files_partial),
-                (1, 1),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "copy timed out");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (status.files_done, status.files_partial),
+        (1, 1),
+        "{status:?}"
+    );
     let copied = std::fs::read(destination.join("Volume root/frag.bin")).unwrap();
     assert_eq!(copied.len(), 20_000);
     assert_eq!(copied[..12_288], wanted[..12_288]);

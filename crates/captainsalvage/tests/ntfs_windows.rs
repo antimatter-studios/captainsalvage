@@ -1022,19 +1022,12 @@ fn volume_matches_windows(name: &str) {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(900);
-    let status = loop {
-        let status = scanned.session.copy_status().unwrap();
-        if matches!(status.state.as_str(), "finished" | "failed" | "stopped") {
-            break status;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{name}: copy timed out: {status:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    };
+    let status = scanned
+        .session
+        .wait_for_copy()
+        .unwrap_or_else(|error| panic!("{name}: {error:#}"));
     eprintln!("{name}: copy {status:?}");
+    assert_eq!(status.state, "finished", "{name}: {status:?}");
     let root = destination.join("Volume root");
     let mut copied: BTreeMap<String, (u64, String)> = BTreeMap::new();
     let mut stack = vec![root.clone()];

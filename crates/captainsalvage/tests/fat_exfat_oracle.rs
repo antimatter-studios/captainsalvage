@@ -491,23 +491,9 @@ fn copied_files(session: &Arc<Session>, label: &str) -> BTreeMap<String, (u64, S
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(status.files_done, ids.len() as u64, "{status:?}");
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(
-            std::time::Instant::now() < deadline,
-            "copy timed out: {status:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(status.files_done, ids.len() as u64, "{status:?}");
     let root = destination.join("Volume root");
     let mut copied = BTreeMap::new();
     let mut stack = vec![root.clone()];

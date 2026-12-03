@@ -1895,42 +1895,12 @@ fn copy_and_wait(
 ) -> captainsalvage::export::CopyStatus {
     let request: captainsalvage::export::CopyRequest =
         serde_json::from_value(args).expect("request");
-    // A copy reports "finished" a moment before its thread exits, and a new copy is refused
-    // until then, so a second copy started straight after the first waits for that.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while let Err(error) = engine
+    engine
         .session()
         .expect("session")
-        .copy_start(request.clone())
-    {
-        assert!(
-            format!("{error:#}").contains("already running")
-                && std::time::Instant::now() < deadline,
-            "copy starts: {error:#}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    loop {
-        let status = session.copy_status().expect("status");
-        if status.state != "running" {
-            return status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
-
-/// Waits until a session reports a copy in the given state, and returns that status. A session
-/// that did not start the copy only learns of it from the database, which the copy thread
-/// writes after it changes its own status, so the answer can lag the copy by a moment.
-fn wait_for_copy_status(session: &Session, state: &str) -> captainsalvage::export::CopyStatus {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        let status = session.copy_status().expect("status");
-        if status.state == state || std::time::Instant::now() >= deadline {
-            return status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        .copy_start(request)
+        .expect("copy starts");
+    session.wait_for_copy().expect("copy worker")
 }
 
 fn manifest_rows(destination: &Path) -> Vec<serde_json::Value> {
@@ -4048,7 +4018,8 @@ fn a_resumed_copy_only_needs_space_for_what_is_not_there_yet() {
     assert!(wanted > 0);
     assert_eq!(before["alreadyCopiedBytes"], 0);
 
-    copy_and_wait(&engine, &session, request.clone());
+    let first = copy_and_wait(&engine, &session, request.clone());
+    assert_eq!(first.state, "finished", "{first:?}");
     let after = plan_copy(&engine, request.clone());
     assert_eq!(after["bytes"].as_u64().expect("bytes"), wanted);
     assert_eq!(after["alreadyCopiedBytes"].as_u64().expect("bytes"), wanted);
@@ -4071,7 +4042,8 @@ fn a_new_run_copies_again_a_recent_file_that_fails_its_hash() {
         .as_i64()
         .expect("id");
     let request = json!({"destination": destination, "entryIds": [track_id]});
-    copy_and_wait(&engine, &session, request.clone());
+    let first = copy_and_wait(&engine, &session, request.clone());
+    assert_eq!(first.state, "finished", "{first:?}");
 
     // What a power cut can leave: the right length, the wrong bytes.
     let row = &manifest_rows(&destination)[0];
@@ -4082,6 +4054,7 @@ fn a_new_run_copies_again_a_recent_file_that_fails_its_hash() {
     std::fs::write(&target, &damaged).expect("write");
 
     let second = copy_and_wait(&engine, &session, request);
+    assert_eq!(second.state, "finished", "{second:?}");
     assert_eq!(second.files_skipped, 0);
     assert_eq!(second.files_done, 1);
     assert!(second
@@ -4101,7 +4074,8 @@ fn a_new_run_trusts_copies_older_than_the_last_commit() {
     let (engine, session, dir) = engine_with_volume("older");
     let destination = copy_destination("older");
     let request = json!({"destination": destination, "folders": [20]});
-    copy_and_wait(&engine, &session, request.clone());
+    let first = copy_and_wait(&engine, &session, request.clone());
+    assert_eq!(first.state, "finished", "{first:?}");
 
     let manifest = destination.join(captainsalvage::export::MANIFEST_NAME);
     let mut rows = manifest_rows(&destination);
@@ -4117,6 +4091,7 @@ fn a_new_run_trusts_copies_older_than_the_last_commit() {
     std::fs::write(&target, &changed).expect("write");
 
     let second = copy_and_wait(&engine, &session, request);
+    assert_eq!(second.state, "finished", "{second:?}");
     assert_eq!(second.files_done, 0);
     assert_eq!(std::fs::read(&target).expect("read"), changed);
 
@@ -4440,13 +4415,7 @@ fn a_salvage_drive_is_remembered_used_by_default_and_only_the_person_can_set_it(
 }
 
 fn finish_copy(session: &Session) -> captainsalvage::export::CopyStatus {
-    loop {
-        let status = session.copy_status().expect("status");
-        if status.state != "running" {
-            return status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    session.wait_for_copy().expect("copy worker")
 }
 
 #[test]
@@ -4561,6 +4530,7 @@ fn an_export_never_overwrites_and_says_what_it_did_in_the_report() {
         json!({"kind": "file", "target": photo, "destination": destination}),
     );
     let again = finish_copy(&session);
+    assert_eq!(again.state, "finished", "{again:?}");
     assert_eq!(again.files_done, 0, "{again:?}");
     assert_eq!(again.files_skipped, 1, "{again:?}");
     assert!(engine
@@ -4811,9 +4781,8 @@ fn another_process_can_see_a_copy_and_ask_it_to_stop() {
         json!({"destination": destination, "folders": [20]}),
     );
     assert_eq!(status.state, "finished");
-    // The copy publishes its result in memory first and writes it to the shared database a
-    // moment later, so a window in another process reads it once that write lands.
-    let seen = wait_for_copy_status(&window, "finished");
+    // Joining the worker also waits for its final database update.
+    let seen = window.copy_status().expect("status");
     assert_eq!(
         seen.state, "finished",
         "the window sees a copy it did not start"
@@ -5678,13 +5647,7 @@ fn a_disk_rebuild_copies_out_at_its_rebuilt_paths_with_the_chosen_copies() {
         .is_err());
 
     call_as_person(&engine, "disk_rebuild_copy_start", args);
-    let status = loop {
-        let status = session.copy_status().expect("status");
-        if status.state != "running" {
-            break status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
+    let status = finish_copy(&session);
     assert_eq!(status.state, "finished", "{:?}", status.error);
     assert_eq!(status.files_done, 5);
 
@@ -7819,13 +7782,7 @@ fn a_reassembly_is_kept_by_completing_the_file_and_placing_it_in_a_disk_rebuild(
     let plan = call(&engine, "disk_rebuild_copy_plan", args.clone());
     assert_eq!(plan["files"], 1, "{plan}");
     call_as_person(&engine, "disk_rebuild_copy_start", args);
-    let status = loop {
-        let status = session.copy_status().expect("status");
-        if status.state != "running" {
-            break status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
+    let status = finish_copy(&session);
     assert_eq!(status.state, "finished", "{:?}", status.error);
     assert_eq!(status.files_done, 1);
     let target = destination.join("Kept");

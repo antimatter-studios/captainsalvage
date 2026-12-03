@@ -19,7 +19,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 fn sha(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -142,23 +141,13 @@ fn oracle_matches(format: &str, kind: FilesystemKind) {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (status.files_done, status.files_failed, status.files_partial),
-                (3, 0, 0),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            Instant::now() < deadline && !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (status.files_done, status.files_failed, status.files_partial),
+        (3, 0, 0),
+        "{status:?}"
+    );
     for (path, file) in expected {
         if let Some((length, hash)) = file {
             let bytes = std::fs::read(destination.join("Volume root").join(&path)).unwrap();
