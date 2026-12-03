@@ -503,20 +503,6 @@ pub fn inspect(structures: &StructureCopy) -> Result<NtfsInspected> {
     })
 }
 
-/// The copy used to compare two moments: the same, with the bitmap in the map's numbering.
-pub fn comparison_copy(copy: &StructureCopy) -> Result<StructureCopy> {
-    let inspected = inspect(copy)?;
-    Ok(StructureCopy {
-        // A bitmap that was not read stays empty: zeros would say every cluster is free.
-        bitmap: if inspected.allocation_known {
-            inspected.bitmap
-        } else {
-            Vec::new()
-        },
-        ..copy.clone()
-    })
-}
-
 fn nt_time(value: u64) -> Option<String> {
     const TICKS_PER_SECOND: u64 = 10_000_000;
     const SECONDS_TO_UNIX_EPOCH: u64 = 11_644_473_600;

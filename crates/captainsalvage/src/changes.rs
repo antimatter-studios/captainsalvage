@@ -480,6 +480,28 @@ fn entry_changes(before: Vec<EntrySet>, after: Vec<EntrySet>) -> Vec<RootChange>
         .collect()
 }
 
+fn bitmap_changes(
+    before: &[u8],
+    after: &[u8],
+    last_cluster_exclusive: u32,
+    readable: bool,
+) -> (Vec<u32>, u64) {
+    // With either bitmap unreadable nothing can be said of which clusters were written.
+    if !readable {
+        return (Vec::new(), 0);
+    }
+    let mut written = Vec::new();
+    let mut freed = 0;
+    for cluster in FIRST_CLUSTER..last_cluster_exclusive {
+        match (bit(before, cluster), bit(after, cluster)) {
+            (false, true) => written.push(cluster),
+            (true, false) => freed += 1,
+            _ => {}
+        }
+    }
+    (written, freed)
+}
+
 /// Compares the baseline copy with the structures on disk now.
 pub fn compare(
     baseline: &StructureCopy,
@@ -487,23 +509,12 @@ pub fn compare(
     limits: Limits,
     last_cluster_exclusive: u32,
 ) -> StructureChanges {
-    let mut written = Vec::new();
-    let mut freed = 0;
-    // With either bitmap unreadable nothing can be said of which clusters were written.
-    let comparable = !baseline.is_unread("bitmap") && !current.is_unread("bitmap");
-    for cluster in FIRST_CLUSTER..last_cluster_exclusive {
-        if !comparable {
-            break;
-        }
-        match (
-            bit(&baseline.bitmap, cluster),
-            bit(&current.bitmap, cluster),
-        ) {
-            (false, true) => written.push(cluster),
-            (true, false) => freed += 1,
-            _ => {}
-        }
-    }
+    let (written_clusters, freed_clusters) = bitmap_changes(
+        &baseline.bitmap,
+        &current.bitmap,
+        last_cluster_exclusive,
+        !baseline.is_unread("bitmap") && !current.is_unread("bitmap"),
+    );
     let fat_entries = (0..)
         .map(|cluster| {
             (
@@ -519,8 +530,8 @@ pub fn compare(
         boot_main_bytes: differing_bytes(&baseline.main, &current.main),
         boot_backup_bytes: differing_bytes(&baseline.backup, &current.backup),
         fat_entries,
-        written_clusters: written,
-        freed_clusters: freed,
+        written_clusters,
+        freed_clusters,
         root_entries: root_changes(&baseline.root, &current.root, limits),
         ..StructureChanges::default()
     }
@@ -537,31 +548,38 @@ pub fn compare_volume(
         return Ok(compare(baseline, current, limits, last));
     }
     let after = salvage::inspect(current)?;
-    let mut changes = compare(
-        &salvage::comparison_copy(baseline)?,
-        &salvage::comparison_copy(current)?,
-        limits,
+    // Inspection already produced bitmaps in the map's cluster numbering.
+    let (written_clusters, freed_clusters) = bitmap_changes(
+        &before.bitmap,
+        &after.bitmap,
         last,
+        !baseline.is_unread("bitmap") && !current.is_unread("bitmap"),
     );
-    changes.current_hash = current.hash();
-    changes.fat_entries = salvage::changed_fat_entries(baseline, current)?;
-    changes.root_entries = entry_changes(
-        salvage::find_entries(
-            before.kind,
-            &before.geometry,
-            &before.fat,
-            &baseline.root,
-            baseline.root.len(),
+    Ok(StructureChanges {
+        current_hash: current.hash(),
+        boot_main_bytes: differing_bytes(&baseline.main, &current.main),
+        boot_backup_bytes: differing_bytes(&baseline.backup, &current.backup),
+        fat_entries: salvage::changed_fat_entries(baseline, current)?,
+        written_clusters,
+        freed_clusters,
+        root_entries: entry_changes(
+            salvage::find_entries(
+                before.kind,
+                &before.geometry,
+                &before.fat,
+                &baseline.root,
+                baseline.root.len(),
+            ),
+            salvage::find_entries(
+                after.kind,
+                &after.geometry,
+                &after.fat,
+                &current.root,
+                current.root.len(),
+            ),
         ),
-        salvage::find_entries(
-            after.kind,
-            &after.geometry,
-            &after.fat,
-            &current.root,
-            current.root.len(),
-        ),
-    );
-    Ok(changes)
+        ..StructureChanges::default()
+    })
 }
 
 #[cfg(test)]
@@ -585,25 +603,30 @@ mod tests {
     }
 
     fn large_fat32_copy() -> StructureCopy {
-        const FAT_BYTES: usize = 128 * 1024 * 1024;
+        fat32_copy(128 * 1024 * 1024, 1)
+    }
+
+    fn fat32_copy(fat_bytes: usize, copies: u8) -> StructureCopy {
         const RESERVED_SECTORS: u32 = 32;
-        const FAT_SECTORS: u32 = FAT_BYTES as u32 / 512;
-        const CLUSTERS: u32 = FAT_BYTES as u32 / 4 - 2;
-        const TOTAL_SECTORS: u32 = RESERVED_SECTORS + FAT_SECTORS + CLUSTERS * 8;
+        let fat_sectors = fat_bytes as u32 / 512;
+        let clusters = fat_bytes as u32 / 4 - 2;
+        let total_sectors = RESERVED_SECTORS + fat_sectors * u32::from(copies) + clusters * 8;
 
         let mut main = vec![0; 512];
         main[3..11].copy_from_slice(b"MSWIN4.1");
         main[11..13].copy_from_slice(&512u16.to_le_bytes());
         main[13] = 8;
         main[14..16].copy_from_slice(&(RESERVED_SECTORS as u16).to_le_bytes());
-        main[16] = 1;
+        main[16] = copies;
         main[21] = 0xf8;
-        main[32..36].copy_from_slice(&TOTAL_SECTORS.to_le_bytes());
-        main[36..40].copy_from_slice(&FAT_SECTORS.to_le_bytes());
+        main[32..36].copy_from_slice(&total_sectors.to_le_bytes());
+        main[36..40].copy_from_slice(&fat_sectors.to_le_bytes());
         main[44..48].copy_from_slice(&2u32.to_le_bytes());
         main[510..512].copy_from_slice(&[0x55, 0xaa]);
-        let mut fat = vec![0xa5; FAT_BYTES];
-        fat[8..12].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+        let mut fat = vec![0xa5; fat_bytes * usize::from(copies)];
+        for table in fat.chunks_exact_mut(fat_bytes) {
+            table[8..12].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+        }
         StructureCopy {
             main,
             backup: vec![0; (RESERVED_SECTORS as usize - 1) * 512],
@@ -733,6 +756,76 @@ mod tests {
             failures.is_empty(),
             "snapshot verification failed: {}",
             failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn comparing_large_fat_snapshots_uses_bounded_extra_memory() {
+        const CHILD_DIR: &str = "CAPTAINSALVAGE_SNAPSHOT_COMPARE_TEST_DIR";
+        const FAT_BYTES: usize = 16 * 1024 * 1024;
+        const EXTRA_RSS_LIMIT_KIB: u64 = 64 * 1024;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let dir = Path::new(&dir);
+            let digest = {
+                let mut copy = fat32_copy(FAT_BYTES, 2);
+                copy.fat[12..16].fill(0);
+                copy.root.fill(0);
+                copy.save_hashed(dir).unwrap()
+            };
+            let (baseline, baseline_digest) = StructureCopy::load_with_hash(dir).unwrap();
+            assert_eq!(baseline_digest, digest);
+            let mut current = baseline.clone();
+            current.main[100] = 1;
+            current.fat[12..16].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+            // A change in the inactive table counts as a FAT change only.
+            current.fat[FAT_BYTES + 16..FAT_BYTES + 20].fill(0);
+            current.root[..11].copy_from_slice(b"FOUND   TXT");
+            current.root[11] = 0x20;
+            current.root[26] = 3;
+            current.root[28] = 1;
+            let limits = Limits {
+                cluster_count: FAT_BYTES as u32 / 4 - 2,
+                cluster_size: 4096,
+            };
+
+            let before = peak_rss_kib();
+            let changes = compare_volume(&baseline, &current, limits, limits.cluster_count + 2)
+                .expect("compare the two FAT32 snapshots");
+            let after = peak_rss_kib();
+            let growth = after.saturating_sub(before);
+            println!("compare_rss_kib before={before} after={after} growth={growth}");
+            assert_eq!(changes.current_hash, current.hash());
+            assert_eq!((changes.boot_main_bytes, changes.boot_backup_bytes), (1, 0));
+            assert_eq!(changes.fat_entries, 2);
+            assert_eq!(changes.written_clusters, [3]);
+            assert_eq!(changes.freed_clusters, 0);
+            assert_eq!(changes.root_entries.len(), 1);
+            assert!(changes.root_entries[0]
+                .name
+                .eq_ignore_ascii_case("FOUND.TXT"));
+            assert!(
+                growth < EXTRA_RSS_LIMIT_KIB,
+                "comparison added {growth} KiB to peak RSS"
+            );
+            return;
+        }
+
+        let dir = folder("bounded-compare");
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "changes::tests::comparing_large_fat_snapshots_uses_bounded_extra_memory",
+                "--nocapture",
+            ])
+            .env(CHILD_DIR, &dir)
+            .output()
+            .expect("run the isolated snapshot comparison");
+        fs::remove_dir_all(&dir).unwrap();
+        print!("{}", String::from_utf8_lossy(&output.stdout));
+        assert!(
+            output.status.success(),
+            "snapshot comparison failed: {}",
+            String::from_utf8_lossy(&output.stderr)
         );
     }
 
