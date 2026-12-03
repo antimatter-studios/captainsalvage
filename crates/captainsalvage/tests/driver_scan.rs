@@ -154,24 +154,13 @@ fn a_copy_writes_the_bytes_the_driver_reads_and_says_it_is_complete() {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (status.files_done, status.files_failed, status.files_partial),
-                (5, 0, 0),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "{status:?}");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (status.files_done, status.files_failed, status.files_partial),
+        (5, 0, 0),
+        "{status:?}"
+    );
     let manifest =
         std::fs::read_to_string(destination.join("captain-salvage-manifest.jsonl")).unwrap();
     for line in manifest.lines() {

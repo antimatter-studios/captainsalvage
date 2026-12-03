@@ -110,23 +110,9 @@ fn fat12_fat16_and_fat32_sessions_scan_browse_and_read_fragmented_files() {
                 ..CopyRequest::default()
             })
             .unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        loop {
-            let status = session.copy_status().unwrap();
-            if status.state == "finished" {
-                assert_eq!(status.files_done, 2, "{status:?}");
-                break;
-            }
-            assert!(
-                !matches!(status.state.as_str(), "failed" | "stopped"),
-                "{status:?}"
-            );
-            assert!(
-                std::time::Instant::now() < deadline,
-                "copy timed out: {status:?}"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let status = session.wait_for_copy().unwrap();
+        assert_eq!(status.state, "finished", "{status:?}");
+        assert_eq!(status.files_done, 2, "{status:?}");
         assert_eq!(
             std::fs::read(destination.join("Volume root/Captain log.txt")).unwrap(),
             expected
@@ -1184,24 +1170,10 @@ fn wait_for_copy(session: &Session, files: u64) {
 }
 
 fn wait_for_copy_with_partial(session: &Session, files: u64, partial: u64) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(status.files_done, files, "{status:?}");
-            assert_eq!((status.files_failed, status.files_partial), (0, partial));
-            return;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(
-            std::time::Instant::now() < deadline,
-            "copy timed out: {status:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(status.files_done, files, "{status:?}");
+    assert_eq!((status.files_failed, status.files_partial), (0, partial));
 }
 
 #[test]
@@ -1298,11 +1270,8 @@ fn tempdir_copy(session: &Arc<Session>, destination: &Path, id: i64) -> u64 {
         .unwrap();
     // The first run's manifest already records this entry, and its file was changed, so the copy
     // makes a new file and leaves the changed one alone.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while session.copy_status().unwrap().state == "running" {
-        assert!(std::time::Instant::now() < deadline, "copy timed out");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
     let after: Vec<_> = std::fs::read_dir(destination.join("Volume root"))
         .unwrap()
         .flatten()
@@ -1494,22 +1463,8 @@ fn a_disk_rebuild_on_a_fat_volume_places_pieces_and_copies_them_out_at_their_reb
             )
             .is_err());
         person("disk_rebuild_copy_start", args);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        loop {
-            let status = session.copy_status().unwrap();
-            if status.state == "finished" {
-                break;
-            }
-            assert!(
-                !matches!(status.state.as_str(), "failed" | "stopped"),
-                "{kind}: {status:?}"
-            );
-            assert!(
-                std::time::Instant::now() < deadline,
-                "{kind}: copy timed out"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let status = session.wait_for_copy().unwrap();
+        assert_eq!(status.state, "finished", "{status:?}");
         let target = destination.join("Mine");
         assert_eq!(
             std::fs::read(target.join("Captain log.txt")).unwrap(),

@@ -44,6 +44,8 @@ xz4rust = "0.2.3"
 zip = { version = "9.4.1", default-features = false, features = ["deflate-flate2", "deflate64", "aes-crypto"] }
 
 [dev-dependencies]
+# The tests of this package need its test support. Cargo uses a dev-dependency's features only when it builds tests.
+captainsalvage = { path = ".", features = ["test-support"] }
 # An independent NTFS reader, only to check the app against: it is never linked into the app.
 ntfs = { version = "0.4", default-features = false, features = ["std"] }
 fs-exfat = { package = "rust-fs-exfat", git = "https://github.com/antimatter-studios/rust-fs-exfat", rev = "eb1c1f792779931654733b0312c8967905982365", features = ["test-support"] }
@@ -59,6 +61,9 @@ sevenz-rust2 = { version = "0.24.2", default-features = false, features = ["bzip
 # `chore test:oracle` provides them.
 [features]
 oracle = []
+
+# What the tests outside the crate need of its inside: waiting for a copy to end. Nothing that ships turns it on.
+test-support = []
 
 # Hooks for driving the window in tests (`tests/window/`). Off in every build that is shipped or
 # installed: without the feature this code is not compiled, so the app has no way to run script

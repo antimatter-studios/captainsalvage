@@ -413,28 +413,17 @@ fn app_view(
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (
-                    status.files_done as usize,
-                    status.files_failed,
-                    status.files_partial
-                ),
-                (ids.len(), 0, 0),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "{status:?}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (
+            status.files_done as usize,
+            status.files_failed,
+            status.files_partial
+        ),
+        (ids.len(), 0, 0),
+        "{status:?}"
+    );
     let manifest =
         std::fs::read_to_string(destination.join("captain-salvage-manifest.jsonl")).unwrap();
     let mut copies = BTreeMap::new();
@@ -660,28 +649,17 @@ fn one_damaged_data_block_costs_only_that_file() {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (
-                    status.files_done as usize,
-                    status.files_failed,
-                    status.files_partial
-                ),
-                (ids.len(), 0, 1),
-                "{status:?}"
-            );
-            break;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "{status:?}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (
+            status.files_done as usize,
+            status.files_failed,
+            status.files_partial
+        ),
+        (ids.len(), 0, 1),
+        "{status:?}"
+    );
     let manifest =
         std::fs::read_to_string(destination.join("captain-salvage-manifest.jsonl")).unwrap();
     let mut partial = 0;

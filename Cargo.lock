@@ -380,6 +380,7 @@ dependencies = [
  "anyhow",
  "bzip2",
  "bzip2-rs",
+ "captainsalvage",
  "flate2",
  "image",
  "libc",

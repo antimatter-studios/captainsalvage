@@ -147,6 +147,125 @@ pub struct CopyControl {
     thread: Mutex<Option<JoinHandle<()>>>,
     last_saved: Mutex<Option<Instant>>,
     last_stop_check: Mutex<Option<Instant>>,
+    #[cfg(feature = "test-support")]
+    activity: std::sync::atomic::AtomicU64,
+    #[cfg(feature = "test-support")]
+    in_sync: AtomicBool,
+}
+
+/// Waiting for a copy, for tests. `test-support` is off in every build that ships, so none of this is in one.
+#[cfg(feature = "test-support")]
+struct CopyProgress {
+    seen: Option<[u64; 5]>,
+    since: Instant,
+}
+
+#[cfg(feature = "test-support")]
+#[derive(Clone, Copy)]
+struct CopyLimits {
+    idle: Duration,
+    /// One sync reports nothing until it ends, so it gets longer.
+    sync: Duration,
+}
+
+#[cfg(feature = "test-support")]
+const COPY_LIMITS: CopyLimits = CopyLimits {
+    idle: Duration::from_secs(120),
+    sync: Duration::from_secs(600),
+};
+
+#[cfg(feature = "test-support")]
+impl CopyProgress {
+    fn new(now: Instant) -> Self {
+        Self {
+            seen: None,
+            since: now,
+        }
+    }
+
+    fn observe(
+        &mut self,
+        status: &CopyStatus,
+        activity: u64,
+        syncing: bool,
+        now: Instant,
+        limits: CopyLimits,
+    ) -> Result<()> {
+        let seen = [
+            status.bytes_done,
+            status.files_done,
+            status.files_skipped,
+            status.files_failed,
+            activity,
+        ];
+        if self.seen != Some(seen) {
+            self.seen = Some(seen);
+            self.since = now;
+        }
+        let (what, limit) = if syncing {
+            ("did not finish a sync", limits.sync)
+        } else {
+            ("made no progress", limits.idle)
+        };
+        if now.duration_since(self.since) >= limit {
+            bail!("copy worker {what} for {limit:?}: {status:?}");
+        }
+        Ok(())
+    }
+}
+
+impl CopyControl {
+    /// Work that moves none of the status counters, such as hashing what was written.
+    fn progressed(&self) {
+        #[cfg(feature = "test-support")]
+        self.activity.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Runs one sync of the destination.
+    fn syncing<T>(&self, sync: impl FnOnce() -> T) -> T {
+        self.progressed();
+        #[cfg(feature = "test-support")]
+        self.in_sync.store(true, Ordering::Release);
+        let result = sync();
+        self.progressed();
+        #[cfg(feature = "test-support")]
+        self.in_sync.store(false, Ordering::Release);
+        result
+    }
+
+    #[cfg(feature = "test-support")]
+    fn wait_for_worker(&self, limits: CopyLimits) -> Result<()> {
+        let mut progress = CopyProgress::new(Instant::now());
+        loop {
+            {
+                let mut slot = self
+                    .thread
+                    .lock()
+                    .map_err(|_| anyhow!("copy lock poisoned"))?;
+                let worker = slot.as_ref().context("no local copy worker to wait for")?;
+                if worker.is_finished() {
+                    return slot
+                        .take()
+                        .expect("copy slot is locked")
+                        .join()
+                        .map_err(|_| anyhow!("copy worker panicked"));
+                }
+            }
+            {
+                // Look at the worker's own progress. A status read through the map
+                // would compete with the copy for the SQLite connection.
+                let status = self
+                    .status
+                    .lock()
+                    .map_err(|_| anyhow!("copy lock poisoned"))?;
+                // The flag is cleared after the activity moves, so a sync that just ended is seen as progress.
+                let syncing = self.in_sync.load(Ordering::Acquire);
+                let activity = self.activity.load(Ordering::Acquire);
+                progress.observe(&status, activity, syncing, Instant::now(), limits)?;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 /// One manifest line: what happened to one file.
@@ -227,7 +346,7 @@ fn push_to_destination(file: &File) -> Result<()> {
 /// After a power cut, a recent copy can have the right length and the wrong bytes.
 /// Any that fail their hash are renamed, never deleted, so this run copies them again.
 /// Returns how many failed.
-fn recheck_recent_copies(manifest_path: &Path) -> usize {
+fn recheck_recent_copies(manifest_path: &Path, progressed: &dyn Fn()) -> usize {
     let done = read_manifest(manifest_path);
     let newest = done
         .values()
@@ -240,7 +359,7 @@ fn recheck_recent_copies(manifest_path: &Path) -> usize {
             continue;
         }
         let target = Path::new(&row.target);
-        if hash_file(target).is_ok_and(|hash| hash == row.sha256) {
+        if hash_file(target, progressed).is_ok_and(|hash| hash == row.sha256) {
             continue;
         }
         let aside = unused_path(Path::new(&format!("{}.failed-check", row.target)), row.id);
@@ -539,8 +658,12 @@ fn local_seconds(
     (seconds != -1).then_some(seconds)
 }
 
-fn hash_file(path: &Path) -> Result<String> {
-    let mut file = File::open(path)?;
+/// Calls `progressed` for every block it has hashed.
+fn hash_file(path: &Path, progressed: &dyn Fn()) -> Result<String> {
+    hash_reader(File::open(path)?, progressed)
+}
+
+fn hash_reader(mut file: impl Read, progressed: &dyn Fn()) -> Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; HASH_BUFFER_BYTES];
     loop {
@@ -549,6 +672,7 @@ fn hash_file(path: &Path) -> Result<String> {
             break;
         }
         hasher.update(&buffer[..count]);
+        progressed();
     }
     Ok(hasher
         .finalize()
@@ -920,20 +1044,11 @@ impl Session {
         })
     }
 
-    /// Waits for the local copy worker so an oracle can check its completed output.
-    #[cfg(feature = "oracle")]
+    /// Joins the local copy worker for tests, with a bound on inactivity.
+    #[cfg(feature = "test-support")]
     #[doc(hidden)]
     pub fn wait_for_copy(&self) -> Result<CopyStatus> {
-        let mut thread = self
-            .copy
-            .thread
-            .lock()
-            .map_err(|_| anyhow!("copy lock poisoned"))?;
-        thread
-            .take()
-            .context("no local copy worker to wait for")?
-            .join()
-            .map_err(|_| anyhow!("copy worker panicked"))?;
+        self.copy.wait_for_worker(COPY_LIMITS)?;
         self.copy_status()
     }
 
@@ -1065,7 +1180,7 @@ impl Session {
         };
         let session = Arc::clone(self);
         *slot = Some(std::thread::spawn(move || {
-            let failed = recheck_recent_copies(&manifest);
+            let failed = recheck_recent_copies(&manifest, &|| session.copy.progressed());
             if failed > 0 {
                 session.update_copy(|status| {
                     status.error = Some(format!(
@@ -1122,7 +1237,7 @@ impl Session {
 
         for row in rows {
             if self.should_stop() {
-                let _ = manifest.sync_all();
+                let _ = self.copy.syncing(|| manifest.sync_all());
                 return Ok(false);
             }
             let id = row.id.context("entry has no id")?;
@@ -1139,7 +1254,7 @@ impl Session {
                     writeln!(manifest, "{}", serde_json::to_string(&result)?)?;
                     manifest.flush()?;
                     if last_commit.elapsed() >= COMMIT_INTERVAL {
-                        manifest.sync_all()?;
+                        self.copy.syncing(|| manifest.sync_all())?;
                         last_commit = Instant::now();
                     }
                     self.update_copy(|status| {
@@ -1156,7 +1271,7 @@ impl Session {
                     });
                 }
                 Ok(None) => {
-                    let _ = manifest.sync_all();
+                    let _ = self.copy.syncing(|| manifest.sync_all());
                     return Ok(false);
                 }
                 // Every file after this one would fail the same way.
@@ -1177,7 +1292,7 @@ impl Session {
                 }
             }
         }
-        manifest.sync_all()?;
+        self.copy.syncing(|| manifest.sync_all())?;
         Ok(true)
     }
 
@@ -1429,7 +1544,7 @@ impl Session {
                 self.update_copy(|status| status.bytes_done += chunk.len() as u64);
             }
         }
-        push_to_destination(&file)?;
+        self.copy.syncing(|| push_to_destination(&file))?;
         drop(file);
 
         let sha256: String = hasher
@@ -1437,7 +1552,7 @@ impl Session {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        if hash_file(&temporary)? != sha256 {
+        if hash_file(&temporary, &|| self.copy.progressed())? != sha256 {
             let _ = fs::remove_file(&temporary);
             bail!("the copy on the destination does not match what was read, so it was discarded");
         }
@@ -1609,6 +1724,125 @@ pub fn list_volumes(source: Option<&Path>) -> Result<Vec<Value>> {
 
 #[cfg(test)]
 mod tests {
+    use super::{hash_reader, CopyControl, CopyLimits, CopyProgress, CopyStatus, COPY_LIMITS};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// A reader that takes a moment over each of its blocks, as a busy disk does.
+    struct Slow {
+        blocks: usize,
+        each: Duration,
+    }
+
+    impl std::io::Read for Slow {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.blocks == 0 {
+                return Ok(0);
+            }
+            self.blocks -= 1;
+            std::thread::sleep(self.each);
+            buffer[0] = 1;
+            Ok(1)
+        }
+    }
+
+    fn waited(
+        limits: CopyLimits,
+        work: impl FnOnce(&CopyControl) + Send + 'static,
+    ) -> anyhow::Result<()> {
+        let copy = Arc::new(CopyControl::default());
+        let worker = copy.clone();
+        *copy.thread.lock().unwrap() = Some(std::thread::spawn(move || work(&worker)));
+        copy.wait_for_worker(limits)
+    }
+
+    const SHORT: CopyLimits = CopyLimits {
+        idle: Duration::from_millis(400),
+        sync: Duration::from_secs(4),
+    };
+
+    #[test]
+    fn hashing_what_was_written_counts_as_progress() {
+        let hash = |blocks, each| {
+            move |copy: &CopyControl| {
+                hash_reader(Slow { blocks, each }, &|| copy.progressed()).unwrap();
+            }
+        };
+        // Four times the bound in all, and never near it between two blocks.
+        waited(SHORT, hash(32, Duration::from_millis(50))).unwrap();
+        let error = waited(SHORT, hash(1, Duration::from_millis(1500))).unwrap_err();
+        assert!(error.to_string().contains("made no progress"), "{error}");
+    }
+
+    #[test]
+    fn a_sync_has_a_longer_bound_of_its_own() {
+        let sync = |time| {
+            move |copy: &CopyControl| {
+                copy.syncing(|| std::thread::sleep(time));
+            }
+        };
+        waited(SHORT, sync(Duration::from_millis(1200))).unwrap();
+        let stuck = CopyLimits {
+            sync: Duration::from_millis(600),
+            ..SHORT
+        };
+        let error = waited(stuck, sync(Duration::from_millis(2500))).unwrap_err();
+        assert!(
+            error.to_string().contains("did not finish a sync"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_copy_worker_that_panics_fails_the_wait() {
+        let error = waited(SHORT, |_| panic!("on purpose")).unwrap_err();
+        assert!(error.to_string().contains("panicked"), "{error}");
+    }
+
+    #[test]
+    fn slow_copy_progress_resets_the_inactivity_bound() {
+        let start = Instant::now();
+        let mut progress = CopyProgress::new(start);
+        let mut status = CopyStatus {
+            state: "running".into(),
+            ..Default::default()
+        };
+        let mut at = |status: &CopyStatus, seconds| {
+            progress.observe(
+                status,
+                0,
+                false,
+                start + Duration::from_secs(seconds),
+                COPY_LIMITS,
+            )
+        };
+        for seconds in [0, 80, 160, 240] {
+            status.bytes_done += 512;
+            at(&status, seconds).unwrap();
+            // A wait between chunks is fine, even after the old total deadline.
+            at(&status, seconds + 79).unwrap();
+        }
+        let error = at(&status, 360).unwrap_err();
+        assert!(error.to_string().contains("made no progress"), "{error}");
+    }
+
+    #[test]
+    fn an_idle_copy_worker_fails_the_wait_without_consuming_the_handle() {
+        let copy = CopyControl::default();
+        let (release, blocked) = std::sync::mpsc::channel();
+        *copy.thread.lock().unwrap() = Some(std::thread::spawn(move || {
+            let _ = blocked.recv();
+        }));
+        let none = CopyLimits {
+            idle: Duration::ZERO,
+            ..COPY_LIMITS
+        };
+        let error = copy.wait_for_worker(none).unwrap_err();
+        assert!(error.to_string().contains("made no progress"), "{error}");
+        release.send(()).unwrap();
+        copy.wait_for_worker(COPY_LIMITS).unwrap();
+    }
+
     #[test]
     fn live_files_own_their_allocation_while_lost_files_may_be_reused() {
         let mut row = crate::map::Row {

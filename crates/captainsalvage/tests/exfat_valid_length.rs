@@ -171,27 +171,14 @@ fn copy_with_a_bad_cluster(label: &str, bad_cluster: Option<u32>) -> Copied {
             ..CopyRequest::default()
         })
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    let partial = loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (status.files_done, status.files_failed),
-                (1, 0),
-                "{status:?}"
-            );
-            break status.files_partial;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(
-            std::time::Instant::now() < deadline,
-            "copy timed out: {status:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (status.files_done, status.files_failed),
+        (1, 0),
+        "{status:?}"
+    );
+    let partial = status.files_partial;
     let bytes = std::fs::read(destination.join("Volume root").join(NAME)).unwrap();
     let manifest =
         std::fs::read_to_string(destination.join("captain-salvage-manifest.jsonl")).unwrap();

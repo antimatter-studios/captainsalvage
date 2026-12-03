@@ -69,24 +69,13 @@ fn wait_for_copy(session: &Session, files: u64) {
 }
 
 fn wait_for_copy_result(session: &Session, files: u64, failed: u64, partial: u64) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        let status = session.copy_status().unwrap();
-        if status.state == "finished" {
-            assert_eq!(
-                (status.files_done, status.files_failed, status.files_partial),
-                (files, failed, partial),
-                "{status:?}"
-            );
-            return;
-        }
-        assert!(
-            !matches!(status.state.as_str(), "failed" | "stopped"),
-            "{status:?}"
-        );
-        assert!(std::time::Instant::now() < deadline, "{status:?}");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let status = session.wait_for_copy().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    assert_eq!(
+        (status.files_done, status.files_failed, status.files_partial),
+        (files, failed, partial),
+        "{status:?}"
+    );
 }
 
 #[test]

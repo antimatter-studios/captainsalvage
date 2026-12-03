@@ -136,9 +136,8 @@ fn a_second_copy_is_refused_while_one_is_running() {
         "{error:#}"
     );
     gate.set(true);
-    wait_until("the copy", || {
-        session.copy_status().unwrap().state != "running"
-    });
+    let status = session.wait_for_copy().expect("copy worker");
+    assert_eq!(status.state, "finished", "{status:?}");
     let _ = std::fs::remove_dir_all(&destination);
 }
 
