@@ -1,13 +1,16 @@
 //! ext2, ext3 and ext4 volumes read through their driver's layers, the second driver of the registry in
 //! `filesystem::drivers`: the engine recognises one from its superblock (at byte 1024, past the first sector), opens it
-//! from its saved structures, and says what it is. The images are made by the driver's own formatter, empty; the files
-//! of kernel-made images are the oracle's (`ext4_oracle.rs`).
+//! from its saved structures, and says what it is. The images are made by the driver's own formatter.
+//! Kernel-made images are covered separately in `ext4_oracle.rs`.
 use captainsalvage::filesystem::{drivers, FilesystemDetails, FilesystemKind, Support};
 use captainsalvage::source::MemorySource;
 use captainsalvage::volume::Volume;
 use fs_ext4::block_io::BlockDevice;
 use fs_ext4::features::FsFlavor;
 use fs_ext4::mkfs::format_filesystem_with_flavor;
+use fs_ext4::Filesystem;
+use std::io::Write;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 struct Memory(Mutex<Vec<u8>>);
@@ -33,7 +36,7 @@ impl BlockDevice for Memory {
     }
 }
 
-fn image(flavor: FsFlavor, block_size: u32) -> Vec<u8> {
+fn formatted_device(flavor: FsFlavor, block_size: u32) -> Memory {
     let size = 8 << 20;
     let device = Memory(Mutex::new(vec![0; size]));
     format_filesystem_with_flavor(
@@ -45,11 +48,56 @@ fn image(flavor: FsFlavor, block_size: u32) -> Vec<u8> {
         flavor,
     )
     .unwrap();
-    device.0.into_inner().unwrap()
+    device
+}
+
+fn image(flavor: FsFlavor, block_size: u32) -> Vec<u8> {
+    formatted_device(flavor, block_size).0.into_inner().unwrap()
 }
 
 fn open(image: Vec<u8>) -> Volume {
     Volume::open(Arc::new(MemorySource::new(image))).expect("the volume opens")
+}
+
+#[test]
+fn filesystem_cat_streams_a_nested_ext4_file() {
+    let device = Arc::new(formatted_device(FsFlavor::Ext4, 4096));
+    let filesystem = Filesystem::mount(device.clone()).unwrap();
+    let name = "/nested/hello.txt";
+    let contents = b"hello from ext\n";
+    filesystem.apply_mkdir("/nested", 0o755).unwrap();
+    filesystem.apply_create(name, 0o644).unwrap();
+    filesystem.apply_pwrite(name, 0, contents).unwrap();
+    drop(filesystem);
+
+    let path = std::env::temp_dir().join(format!(
+        "captainsalvage-ext4-cat-{}.img",
+        std::process::id()
+    ));
+    let before = device.0.lock().unwrap();
+    std::fs::File::create_new(&path)
+        .unwrap()
+        .write_all(&before)
+        .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+        .args(["filesystem", "cat"])
+        .arg(&path)
+        .args(["--name", name])
+        .output();
+    let after = std::fs::read(&path);
+    std::fs::remove_file(&path).unwrap();
+
+    let output = output.unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, contents);
+    assert!(
+        after.unwrap() == *before,
+        "filesystem cat changed the image"
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ Usage: captainsalvage <command> [arguments]\n\
 \n\
 Commands:\n\
   filesystem <list|cat|capabilities|ntfs-record|ntfs-stream> <device-or-image> [options]\n\
-      Read FAT/exFAT/NTFS files, stream a file from EROFS, or see what a filesystem supports.\n\
+      Read FAT/exFAT/NTFS files, stream a file from ext2/3/4 or EROFS, or see what a filesystem supports.\n\
       Inspect and recover surviving NTFS records.\n\
   disk <device-or-image> [--scan | --list-scans [--show-all] | --resume ID --accept-sampled-match [--accept-changed-markers]]\n\
       Open raw bytes and save or resume evidence discovery without mounting.\n\
