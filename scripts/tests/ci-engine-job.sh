@@ -24,7 +24,7 @@ while read -r command; do
     fi
     first=0
 done <<'COMMANDS'
-eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+python3 scripts/ci-measured.py eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
 bash scripts/run-named-tests.sh a_test_program_does_not_wait_for_the_disk journaling_a_read_costs_microseconds_not_a_disk_flush -- cargo test -p captainsalvage --locked --lib --bins --tests
 cargo test -p captainsalvage --locked --doc
 cargo clippy -p captainsalvage --all-targets --locked --features test-hooks -- -D warnings

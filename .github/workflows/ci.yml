@@ -244,7 +244,7 @@ jobs:
         id: ready
         run: cargo --version
       - name: test the engine
-        run: eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+        run: python3 scripts/ci-measured.py eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
       # These check how often the disk is waited for, so they run without eatmydata, and are skipped in the steps with it.
       - name: test what waits for the disk
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -315,7 +315,10 @@ jobs:
           key: ${{ steps.vm-host.outputs.box-cache-key }}
       - name: chore test:oracle
         id: oracle
-        run: chore test:oracle
+        # Says in the log what the tests cost the runner: memory, and what they read and wrote.
+        run: |
+          python3 scripts/test_ci_measured.py
+          python3 scripts/ci-measured.py chore test:oracle
       # Sessions leave the shared guest up. Stop it on this ephemeral runner.
       - name: Stop the idle shared guest
         if: always() && steps.oracle.outcome != 'skipped'

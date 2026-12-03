@@ -9,5 +9,9 @@ esac
 
 echo 'deb https://deb.debian.org/debian bookworm-backports main' \
     >/etc/apt/sources.list.d/bookworm-backports.list
+started=$SECONDS
 apt-get update -qq
+echo "timed: package lists $((SECONDS - started)) s"
+started=$SECONDS
 apt-get install -y -qq "linux-image-$FLTH_KERNEL_RELEASE=6.12.95-1~bpo12+1"
+echo "timed: kernel install $((SECONDS - started)) s"
