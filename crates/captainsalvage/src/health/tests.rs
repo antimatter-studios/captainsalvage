@@ -61,6 +61,8 @@ struct FakeDrive {
     faults: Vec<(u64, u64, Fault)>,
     gone: AtomicBool,
     reads: Mutex<Vec<(u64, u64)>>,
+    /// What every read does first, while the caller still holds whatever it holds.
+    during_read: Mutex<Option<Box<dyn FnMut() + Send>>>,
 }
 
 impl FakeDrive {
@@ -70,6 +72,7 @@ impl FakeDrive {
             faults,
             gone: AtomicBool::new(false),
             reads: Mutex::new(Vec::new()),
+            during_read: Mutex::new(None),
         })
     }
 
@@ -91,6 +94,9 @@ impl BlockSource for FakeDrive {
         if self.gone.load(Ordering::Relaxed) {
             return Err(io::Error::from_raw_os_error(libc::ENXIO));
         }
+        if let Some(during) = self.during_read.lock().unwrap().as_mut() {
+            during();
+        }
         self.reads
             .lock()
             .unwrap()
@@ -103,9 +109,9 @@ impl BlockSource for FakeDrive {
         {
             match fault {
                 Fault::Error => return Err(io::Error::from_raw_os_error(libc::EIO)),
-                Fault::Slow(ms) => std::thread::sleep(std::time::Duration::from_millis(*ms)),
+                Fault::Slow(ms) => ReadClock::pass(*ms),
                 Fault::Reset(ms) => {
-                    std::thread::sleep(std::time::Duration::from_millis(*ms));
+                    ReadClock::pass(*ms);
                     self.gone.store(true, Ordering::Relaxed);
                     return Err(io::Error::from_raw_os_error(libc::ENXIO));
                 }
@@ -851,14 +857,12 @@ fn journaling_a_read_costs_microseconds_not_a_disk_flush() {
     let _journal = health.journal_scope();
     #[cfg(target_os = "linux")]
     let before = crate::no_sync::disk_waits();
-    #[cfg(not(target_os = "linux"))]
-    let started = Instant::now();
     for index in 0..500u64 {
         read(&health, (index % 500) * 4096 % MIB, 4096).unwrap();
     }
     // An open of a big NTFS source journals thousands of reads: that must not take minutes, so a read must not wait
-    // for the disk. Moving the journal into its file waits a few times in all. Where the waits can be counted they
-    // are, because the time of one depends on what else the disk is doing.
+    // for the disk. Moving the journal into its file waits a few times in all. The waits are counted, not timed,
+    // because the time of one depends on what else the disk is doing.
     #[cfg(target_os = "linux")]
     {
         // The catalog was written above, so a count that stays at zero would count nothing.
@@ -866,14 +870,9 @@ fn journaling_a_read_costs_microseconds_not_a_disk_flush() {
         let waits = crate::no_sync::disk_waits() - before;
         assert!(waits < 50, "{waits} disk waits in 500 journaled reads");
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let each = started.elapsed() / 500;
-        assert!(
-            each < std::time::Duration::from_millis(3),
-            "{each:?} a journaled read"
-        );
-    }
+    // What keeps a commit from waiting, checked everywhere: SQLite's NORMAL (1) in WAL mode.
+    let (synchronous, mode, _) = store.journal_settings();
+    assert_eq!((synchronous, mode.as_str()), (1, "wal"));
     assert_eq!(store.recent(health.key(), 10_000).unwrap().len(), 500);
 }
 
@@ -1407,19 +1406,33 @@ fn two_gpt_disks_of_one_size_are_two_disks_and_what_was_stored_before_the_guid_m
     assert!(!store.rekey(&legacy, &key_one).unwrap());
 }
 
-/// Runs `work` on its own thread and says whether it finished within `seconds`: a deadlock shows as a timeout,
-/// not as a test that never ends.
-fn finishes_within<T: Send + 'static>(
-    seconds: u64,
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
+/// How long a test waits before it calls something a deadlock. It is far past every wait the store makes (30 seconds
+/// at most), so only something that never ends reaches it. No test uses it to say that something was quick.
+const DEADLOCK: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Runs `work` on its own thread. `None` is a deadlock, which then shows as a failure, not as a test that never ends.
+fn finishes<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(work());
     });
-    receiver
-        .recv_timeout(std::time::Duration::from_secs(seconds))
-        .ok()
+    receiver.recv_timeout(DEADLOCK).ok()
+}
+
+/// Waits until a write of `store` on `writer` was refused for the lock the test holds, and is trying again.
+fn wait_until_refused<T>(store: &HealthStore, writer: &std::thread::JoinHandle<T>) {
+    let began = std::time::Instant::now();
+    while store.refusals() == 0 {
+        assert!(
+            !writer.is_finished(),
+            "the write ended while the lock was held, without trying again"
+        );
+        assert!(
+            began.elapsed() < DEADLOCK,
+            "the write never reached the lock"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -1432,7 +1445,7 @@ fn a_journaled_read_never_waits_on_a_write_lock_that_the_catalog_has_elsewhere()
     let other = rusqlite::Connection::open(root.0.join("raw-scans.sqlite")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     let h = health.clone();
-    let done = finishes_within(5, move || {
+    let done = finishes(move || {
         let _journal = h.journal_scope();
         let read = read(&h, 8192, 4096);
         // What the status tools ask while the read goes on.
@@ -1440,10 +1453,16 @@ fn a_journaled_read_never_waits_on_a_write_lock_that_the_catalog_has_elsewhere()
         let report = h.report();
         (read.is_ok(), probe.is_ok(), report["length"].as_u64())
     });
+    // The lock is still held, so what wants it cannot have ended well: it would have given up with an error.
     assert_eq!(
         done,
         Some((true, true, Some(2 * MIB))),
-        "a read, and the status of the source, waited on the catalog's write lock"
+        "a read, or the status of the source, wanted the catalog's write lock"
+    );
+    assert_eq!(store.refusals(), 0, "something tried to get the write lock");
+    assert!(
+        store.journal_pending() == 0,
+        "the journal could not write its row while the catalog was locked"
     );
     drop(other);
 }
@@ -1470,7 +1489,19 @@ fn a_raw_scan_step_does_not_hold_the_catalog_while_it_reads_the_device() {
     let mut scans = crate::raw_scan::ScanStore::open_in(&root.0).unwrap();
     let scan = scans.create(&disk, 0, length).unwrap();
     let id = scan.scan_id.clone();
-    let done = finishes_within(8, move || {
+    // At every read of the step another connection asks for the catalog's write lock and does not wait for it.
+    let asker = rusqlite::Connection::open(root.0.join("raw-scans.sqlite")).unwrap();
+    asker.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let journaled = store.recent(&key, 10_000).unwrap().len();
+    let locked = Arc::new(Mutex::new((0, 0)));
+    let seen = locked.clone();
+    *drive.during_read.lock().unwrap() = Some(Box::new(move || {
+        let free = asker.execute_batch("BEGIN IMMEDIATE; ROLLBACK").is_ok();
+        let mut seen = seen.lock().unwrap();
+        seen.0 += 1;
+        seen.1 += usize::from(!free);
+    }));
+    let done = finishes(move || {
         let step = scans.step(&disk, &id);
         step.map(|step| step.batch.next_offset)
             .map_err(|error| format!("{error:#}"))
@@ -1479,6 +1510,13 @@ fn a_raw_scan_step_does_not_hold_the_catalog_while_it_reads_the_device() {
         .expect("the step froze: it held the catalog while the journal wanted it")
         .expect("the step");
     assert!(next > 0);
+    let (reads, locked) = *locked.lock().unwrap();
+    assert!(reads > 0, "the step did not read the drive");
+    assert_eq!(locked, 0, "of {reads} reads, the catalog was locked during");
+    // Every read of the step is in the journal with its end, and nothing was left waiting for a lock.
+    let rows = store.recent(&key, 10_000).unwrap();
+    assert_eq!(rows.len() - journaled, reads, "{rows:?}");
+    assert!(rows.iter().all(|row| row["outcome"] == "ok"), "{rows:?}");
 }
 
 #[test]
@@ -1488,15 +1526,20 @@ fn the_journal_gives_up_quickly_and_goes_on_when_it_cannot_write() {
     // Whatever holds the journal's own file, a read is not delayed by more than a moment.
     let journal = rusqlite::Connection::open(root.0.join("read-journal.sqlite")).unwrap();
     journal.execute_batch("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS read_journal (id INTEGER PRIMARY KEY AUTOINCREMENT, source_key TEXT NOT NULL, source_id TEXT, owner TEXT NOT NULL, start INTEGER NOT NULL, length INTEGER NOT NULL, started_millis INTEGER NOT NULL, finished_millis INTEGER, elapsed_ms INTEGER, outcome TEXT); BEGIN IMMEDIATE;").unwrap();
-    let began = Instant::now();
     let s = store.clone();
-    let wrote = finishes_within(5, move || s.started("k", "1:1", 0, 4096));
+    let wrote = finishes(move || s.started("k", "1:1", 0, 4096));
     assert!(wrote.is_some(), "writing the journal waited without end");
+    // It gave up while the file was still held, and the one wait it made is the short one.
     assert!(
-        began.elapsed() < std::time::Duration::from_secs(2),
-        "{:?}",
-        began.elapsed()
+        matches!(wrote, Some(Ok(row)) if row < 0),
+        "the row was not kept in memory: {wrote:?}"
     );
+    assert_eq!(store.refusals(), 0, "the write was tried again");
+    assert_eq!(
+        store.journal_settings().2,
+        super::store::JOURNAL_BUSY.as_millis()
+    );
+    const { assert!(super::store::JOURNAL_BUSY.as_millis() <= 100) };
     // The read is remembered in memory, and written when the file is free again.
     journal.execute_batch("COMMIT").unwrap();
     let row = wrote.unwrap().unwrap();
@@ -1516,7 +1559,8 @@ fn the_end_of_a_read_is_not_lost_when_the_journal_is_busy_so_no_false_open_row_r
     let other = rusqlite::Connection::open(root.0.join("read-journal.sqlite")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     let s = store.clone();
-    assert!(finishes_within(5, move || s.done(row, 4, "ok")).is_some_and(|result| result.is_ok()));
+    assert!(finishes(move || s.done(row, 4, "ok")).is_some_and(|result| result.is_ok()));
+    assert_eq!(store.refusals(), 0, "the end of the read was tried again");
     other.execute_batch("COMMIT").unwrap();
     // Written at the next call, and not left open: a run that started later finds no read to blame.
     assert_eq!(store.recent("k", 3).unwrap()[0]["outcome"], "ok");
@@ -1532,13 +1576,8 @@ fn what_is_recorded_about_a_source_waits_for_a_write_lock_held_for_a_while_and_i
     let store = root.store();
     let other = rusqlite::Connection::open(root.0.join("raw-scans.sqlite")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let release = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        other.execute_batch("COMMIT").unwrap();
-    });
-    let began = Instant::now();
     let s = store.clone();
-    let written = finishes_within(20, move || {
+    let write = std::thread::spawn(move || {
         s.link("child", "parent", 4096, 1 << 20)?;
         let resets = s.add_resets("parent", 2)?;
         let mut map = HealthMap::default();
@@ -1552,17 +1591,16 @@ fn what_is_recorded_about_a_source_waits_for_a_write_lock_held_for_a_while_and_i
         s.save_map("parent", None, &map)?;
         Ok::<_, anyhow::Error>(resets)
     });
+    // The lock is let go only after the store's own wait was used up and the write tried again.
+    wait_until_refused(&store, &write);
+    other.execute_batch("COMMIT").unwrap();
     assert_eq!(
-        written.map(|result| result.ok()),
-        Some(Some(2)),
-        "a write to the catalog failed on a lock that was held for a moment"
+        write
+            .join()
+            .unwrap()
+            .expect("a write to the catalog failed on a lock that was held for a moment"),
+        2
     );
-    assert!(
-        began.elapsed() >= std::time::Duration::from_millis(1000),
-        "the writes did not wait for the lock: {:?}",
-        began.elapsed()
-    );
-    release.join().unwrap();
     assert_eq!(
         store.link_of("child").unwrap(),
         Some(("parent".into(), 4096))
@@ -1579,17 +1617,16 @@ fn a_status_read_still_answers_at_once_while_a_write_waits_for_the_catalog() {
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     let writer = store.clone();
     let write = std::thread::spawn(move || writer.set_resets("k", 1));
-    std::thread::sleep(std::time::Duration::from_millis(400));
+    wait_until_refused(&store, &write);
     // The write is retrying: it does not hold the store's mutex between tries, so a read goes through.
-    let began = Instant::now();
     let reader = store.clone();
-    let read = finishes_within(5, move || reader.load_flags("k"));
+    let read = finishes(move || reader.load_flags("k"));
     assert!(matches!(read, Some(Ok(_))), "{read:?}");
-    assert!(
-        began.elapsed() < std::time::Duration::from_secs(1),
-        "{:?}",
-        began.elapsed()
-    );
+    // A read that had to wait for the write would come back only after the write had given up.
+    assert!(!write.is_finished(), "the read waited for the write");
+    // Between tries it can wait for one try at most, and a try is short.
+    assert_eq!(store.catalog_wait(), super::store::CATALOG_BUSY.as_millis());
+    const { assert!(super::store::CATALOG_BUSY.as_millis() <= 300) };
     other.execute_batch("COMMIT").unwrap();
     write.join().unwrap().unwrap();
     assert_eq!(store.load_flags("k").unwrap().0, 1);
@@ -1605,21 +1642,18 @@ fn closing_and_moving_journal_rows_waits_for_the_journal_file_and_is_not_lost() 
     assert!(row > 0, "the file was free: a real row");
     let other = rusqlite::Connection::open(root.0.join("read-journal.sqlite")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let release = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        other.execute_batch("COMMIT").unwrap();
-    });
     let s = store.clone();
-    let done = finishes_within(20, move || {
+    let write = std::thread::spawn(move || {
         s.settle(&[row], "never-finished")?;
         s.adopt("k", "source-1")?;
         s.link("k", "disk", 512, 4096)
     });
-    assert!(
-        done.is_some_and(|result| result.is_ok()),
-        "a write to the journal failed on a lock that was held for a moment"
-    );
-    release.join().unwrap();
+    wait_until_refused(&store, &write);
+    other.execute_batch("COMMIT").unwrap();
+    write
+        .join()
+        .unwrap()
+        .expect("a write to the journal failed on a lock that was held for a moment");
     let rows = store.recent("disk", 5).unwrap();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["outcome"], "never-finished");
