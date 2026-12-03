@@ -167,6 +167,7 @@ jobs:
         run: |
           bash scripts/tests/ci-verdict.sh
           bash scripts/tests/ci-engine-job.sh
+          bash scripts/tests/run-named-tests.sh
       - name: every file carries the one version in VERSION
         run: python3 scripts/release.py check
       # Only warns. A fragment or the release's notes that use a retired word are fixed in the pull
@@ -230,18 +231,24 @@ jobs:
       # ffmpeg is a tool the tests run, never linked or shipped: the app uses the one a person installed. Without it
       # every test that needs a real ffmpeg skips itself and only the path of a Mac without one runs. That path has
       # a test of its own that hides ffmpeg explicitly, so both paths run here.
+      # eatmydata turns forced disk saves off for the app's command line, which the tests start: it made about 800 in a
+      # run. No test can see whether a save reached the disk. tests/no_sync does the same inside the test programs.
       - name: install ffmpeg, so the tests that need it run instead of being skipped
         # dpkg forces every file it unpacks to the disk, for a machine that must survive a power cut. This one is thrown
         # away after the job, and that took 30 minutes.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
-            -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg
+            -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg eatmydata
       - name: ready to test
         id: ready
         run: cargo --version
       - name: test the engine
-        run: cargo test -p captainsalvage --locked --lib --bins --tests
+        run: eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+      # These check how often the disk is waited for, so they run without eatmydata, and are skipped in the steps with it.
+      - name: test what waits for the disk
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/run-named-tests.sh a_test_program_does_not_wait_for_the_disk journaling_a_read_costs_microseconds_not_a_disk_flush -- cargo test -p captainsalvage --locked --lib --bins --tests
       - name: test the engine's doc tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test -p captainsalvage --locked --doc
@@ -250,10 +257,10 @@ jobs:
         run: cargo clippy -p captainsalvage --all-targets --locked --features test-hooks -- -D warnings
       - name: test the test hooks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo test -p captainsalvage --locked --features test-hooks --test test_hooks
+        run: eatmydata cargo test -p captainsalvage --locked --features test-hooks --test test_hooks -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
       - name: test the engine's own tests with the test hooks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo test -p captainsalvage --locked --features test-hooks --lib
+        run: eatmydata cargo test -p captainsalvage --locked --features test-hooks --lib -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
 
   oracle-gate:
     needs: changes

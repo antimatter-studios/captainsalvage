@@ -24,11 +24,12 @@ while read -r command; do
     fi
     first=0
 done <<'COMMANDS'
-cargo test -p captainsalvage --locked --lib --bins --tests
+eatmydata cargo test -p captainsalvage --locked --lib --bins --tests -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+bash scripts/run-named-tests.sh a_test_program_does_not_wait_for_the_disk journaling_a_read_costs_microseconds_not_a_disk_flush -- cargo test -p captainsalvage --locked --lib --bins --tests
 cargo test -p captainsalvage --locked --doc
 cargo clippy -p captainsalvage --all-targets --locked --features test-hooks -- -D warnings
-cargo test -p captainsalvage --locked --features test-hooks --test test_hooks
-cargo test -p captainsalvage --locked --features test-hooks --lib
+eatmydata cargo test -p captainsalvage --locked --features test-hooks --test test_hooks -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
+eatmydata cargo test -p captainsalvage --locked --features test-hooks --lib -- --skip a_test_program_does_not_wait_for_the_disk --skip journaling_a_read_costs_microseconds_not_a_disk_flush
 COMMANDS
 verdict="$(sed -n '/^  ci:$/,$p' "$yml")"
 grep -q '^    needs: .*engine-tests' <<<"$verdict" || fail "the verdict does not wait for the job"
@@ -46,12 +47,15 @@ while IFS='|' read -r what edit; do
     tried=$((tried + 1))
 done <<'BREAKS'
 the doc tests are gone|/run: cargo test .*--doc$/d
-the hooks' own test is gone|/--test test_hooks$/d
-the hooks' library tests are gone|/--features test-hooks --lib$/d
+the hooks' own test is gone|/--test test_hooks --/d
+the hooks' library tests are gone|/--features test-hooks --lib --/d
 the hooks are not linted|/--features test-hooks -- -D warnings$/d
-the engine is not tested|/--lib --bins --tests$/d
+the engine is not tested|/eatmydata.*--lib --bins --tests/d
 a step stops after a failure|s/!cancelled() && steps.ready/success() \&\& steps.ready/
 a failure is forgiven|s/^        id: ready$/&\n        continue-on-error: true/
+the disk's own tests are gone|/run-named-tests/d
+the disk's own tests run under eatmydata|s/run: bash scripts.run-named-tests/run: eatmydata bash scripts\/run-named-tests/
+the disk's own tests may be missing|s/bash scripts.run-named-tests.sh .* -- cargo/cargo/
 the verdict does not judge it|/'engine-tests=/d
 BREAKS
 [ "$fails" -eq 0 ] || exit 1
