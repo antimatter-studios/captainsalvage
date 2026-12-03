@@ -5,7 +5,8 @@ name: CI
 # frameworks, the Finder extension and the release tools. The job named CI waits for all of them,
 # so branch protection keeps one required check. The engine's checks and tests share one Linux job and one Rust
 # setup and cache. The window runs separately. The engine job takes at most two compile jobs and two test threads.
-# The independent filesystem oracles use a Linux VM, and the macOS job also measures coverage against the baseline.
+# The independent filesystem oracles use a Linux VM, and the macOS job also measures coverage against the baseline and
+# runs the window tests in tests/window/ci-tests.txt.
 #
 # The job named CI reports on every pull request. `changes` says whether anything but documentation changed
 # (scripts/ci-changes.sh). When nothing else did, the jobs above are skipped and CI passes. A job that is skipped for
@@ -195,6 +196,7 @@ jobs:
         run: |
           bash scripts/tests/ci-verdict.sh
           bash scripts/tests/ci-engine-job.sh
+          bash scripts/tests/ci-mac-job.sh
           bash scripts/tests/run-named-tests.sh
       - name: every file carries the one version in VERSION
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
@@ -306,8 +308,8 @@ jobs:
         run: runner-gate pick macos-arm64
 
   app:
-    # ONE MAC JOB. GitHub has too few Macs, and a job that gets none is cancelled. So the app's checks and the coverage
-    # share one. A check runs whatever happened to the one before it.
+    # ONE MAC JOB. GitHub has too few Macs, and a job that gets none is cancelled. So the app's checks, the coverage
+    # and the window tests share one. A check runs whatever happened to the one before it.
     name: app and coverage on macOS
     needs: app-gate
     runs-on: ${{ needs.app-gate.outputs.runner }}
@@ -342,6 +344,7 @@ jobs:
           bash scripts/test_changelog_fragment.sh
           bash scripts/test_create_release.sh
           bash scripts/test_tag_kind.sh
+          python3 scripts/test_run_window_tests.py
       - name: the Finder extension type checks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
@@ -359,10 +362,12 @@ jobs:
         run: |
           cargo build -p captain-salvage --locked
           scripts/check-test-hooks.sh absent target/debug/captain-salvage
+      # The window tests drive this build, so it is a bundle with the window inside it.
       - name: the test-hooks app holds the test hooks
+        id: hooks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
-          cargo build -p captain-salvage --locked --features test-hooks
+          scripts/build-test-app.sh --debug
           scripts/check-test-hooks.sh present target/debug/captain-salvage
       # What the tests run of our own code, against docs/coverage-baseline.json (`chore test:coverage`). On macOS because
       # the Tauri crate only builds there. The VM and window tests are not run, so the numbers are of the engine's tests,
@@ -376,7 +381,33 @@ jobs:
         run: python3 scripts/test_coverage.py
       - name: coverage is not under the baseline
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The fixture tests in this run also write the images the window tests open, so nothing is built for them.
+        env:
+          SALVAGE_EMPTY_IMAGE: ${{ github.workspace }}/tests/window/emptyfiles.img
+          SALVAGE_NTFS_IMAGE: ${{ github.workspace }}/tests/window/ntfs.img
         run: python3 scripts/coverage.py check
+      # One at a time and after every build. Only images made here are opened.
+      - name: the window tests
+        id: window
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 50
+        run: |
+          if [ "${{ steps.hooks.outcome }}" != success ]; then
+            echo "::error::the test-hooks app was not built, so no window test ran"
+            exit 1
+          fi
+          # When it cannot be made, the test that needs it fails by name and the others still run.
+          bash tests/window/make_arctest.sh || { sleep 10; bash tests/window/make_arctest.sh; } || echo "::error::arctest.img was not made"
+          python3 scripts/run-window-tests.py "target/debug/bundle/macos/Captain Salvage.app/Contents/MacOS/captain-salvage"
+      # Pictures and output of synthetic images only. A test that passed leaves nothing here.
+      - name: keep what failed window tests left
+        if: ${{ !cancelled() && steps.window.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-test-failures
+          path: tests/window/failures
+          if-no-files-found: ignore
+          retention-days: 7
 
   ci-gate:
     needs: [changes, window, engine-tests, app, oracle]

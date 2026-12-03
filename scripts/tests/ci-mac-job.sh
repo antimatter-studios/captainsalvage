@@ -28,14 +28,21 @@ test the release tools|python3 scripts/test_upload_build.py
 test the release tools|bash scripts/test_changelog_fragment.sh
 test the release tools|bash scripts/test_create_release.sh
 test the release tools|bash scripts/test_tag_kind.sh
+test the release tools|python3 scripts/test_run_window_tests.py
 the Finder extension type checks|swiftc -typecheck -parse-as-library -application-extension macos/finder/Extension.swift
 lint the app, and the engine on macOS|cargo clippy --workspace --all-targets --locked -- -D warnings
 lint the app with the test hooks|cargo clippy -p captain-salvage --all-targets --locked --features test-hooks -- -D warnings
 the normal app holds no test hook|scripts/check-test-hooks.sh absent target/debug/captain-salvage
+the test-hooks app holds the test hooks|scripts/build-test-app.sh --debug
 the test-hooks app holds the test hooks|scripts/check-test-hooks.sh present target/debug/captain-salvage
 install ffmpeg, so the tests that need it run instead of being skipped|brew install ffmpeg
 the coverage gate itself is tested|python3 scripts/test_coverage.py
 coverage is not under the baseline|python3 scripts/coverage.py check
+coverage is not under the baseline|SALVAGE_EMPTY_IMAGE:
+coverage is not under the baseline|SALVAGE_NTFS_IMAGE:
+the window tests|timeout-minutes:
+the window tests|bash tests/window/make_arctest.sh
+the window tests|python3 scripts/run-window-tests.py "target/debug/bundle/macos/Captain Salvage.app/Contents/MacOS/captain-salvage"
 CHECKS
 verdict="$(sed -n '/^  ci:$/,$p' "$yml")"
 grep -q '^    needs: .*[ ,[]app[],]' <<<"$verdict" || fail "the verdict does not wait for the job"
@@ -59,6 +66,10 @@ the hooks build is not linted|/features test-hooks -- -D/d
 the normal app is not checked|/check-test-hooks.sh absent/d
 the hooks app is not checked|/check-test-hooks.sh present/d
 the Finder extension is not checked|/swiftc -typecheck/d
+the window tests are gone|/python3 scripts.run-window-tests.py/d
+the window tests' runner is not tested|/test_run_window_tests.py/d
+the window tests have no time limit|/timeout-minutes: 50/d
+the window tests' images are not made|/SALVAGE_NTFS_IMAGE/d
 a release test is gone|/test_tag_kind.sh/d
 ffmpeg is not installed|/brew install ffmpeg/d
 a check stops after a failure|s/!cancelled() && steps.ready/success() \&\& steps.ready/

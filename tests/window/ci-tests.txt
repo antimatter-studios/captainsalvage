@@ -1,0 +1,6 @@
+# The window tests CI runs, in this order: a test, then the images it needs. To add one, add its line. If it needs
+# an image that is not here yet, have the job named "app and coverage on macOS" in .github/workflows/ci.yml make it.
+archive_file_test.py arctest.img
+empty_export_test.py emptyfiles.img
+ntfs_flow_test.py ntfs.img
+ntfs_unknown_allocation_test.py ntfs.img
