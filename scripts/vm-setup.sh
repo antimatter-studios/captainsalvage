@@ -32,7 +32,7 @@ done
 for tool in mkntfs ntfsfix ntfsls ntfscat ntfsinfo mkfs.fat fsck.fat mkfs.exfat fsck.exfat mcopy sfdisk mksquashfs unsquashfs mkfs.xfs mkfs.btrfs; do
     command -v "$tool" >/dev/null || { echo "vm-setup: $tool is missing after installing its package" >&2; exit 1; }
 done
-echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | head -1)"
+echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | sed -n '1p')"
 
 
 # This guest has no bcachefs kernel driver. Reuse the pinned driver's independent userspace

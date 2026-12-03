@@ -204,10 +204,10 @@ rows="$(jq -r "$("$BIN" --print-jq)" < "$sandbox/issues.json" 2>&1)"
 check "the issue filter drops pull requests" 2 "$(printf '%s\n' "$rows" | grep -c .)"
 check "and leads each row with its time, claim, number and link" \
     "2026-09-01T10:00:00Z|1|7|https://github.com/o/r/issues/7" \
-    "$(printf '%s\n' "$rows" | head -1 | cut -f1-4 | tr '\t' '|')"
+    "$(head -n 1 <<<"$rows" | cut -f1-4 | tr '\t' '|')"
 check "an issue not labelled claimed is not claimed" 0 "$(printf '%s\n' "$rows" | sed -n 2p | cut -f2)"
 check "and the entry is one line of JSON holding its fields" $'a "quoted"\ttitle|bug,claimed|7|2026-09-01T10:00:00Z|https://github.com/o/r/issues/7' \
-    "$(printf '%s\n' "$rows" | head -1 | cut -f5 \
+    "$(head -n 1 <<<"$rows" | cut -f5 \
         | jq -r '[.title, (.labels | join(",")), (.number | tostring), .created, .url] | join("|")' 2>&1)"
 
 cat > "$sandbox/prs.json" <<'JSON'
@@ -225,7 +225,7 @@ JSON
 prs="$(jq -r "$("$BIN" --print-pr-jq)" < "$sandbox/prs.json" 2>&1)"
 check "closing and mentioning pull requests are merged, deduplicated, ordered, with their state" \
     "5|MERGED u/pull/99 OPEN u/pull/100" \
-    "$(printf '%s\n' "$prs" | head -1 | cut -f1)|$(printf '%s\n' "$prs" | head -1 | cut -f2 \
+    "$(head -n 1 <<<"$prs" | cut -f1)|$(head -n 1 <<<"$prs" | cut -f2 \
         | jq -r '[.[] | .state, .url] | join(" ")' 2>&1)"
 check "and an issue with none gets an empty list" "6|[]" "$(printf '%s\n' "$prs" | sed -n 2p | tr '\t' '|')"
 

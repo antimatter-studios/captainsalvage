@@ -75,7 +75,7 @@ export GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0
 # A one-key GitHub SSH agent for this run and every worker it starts.
 eval "$(chore global.ssh.github)" || echo 'pipeline-monitor: chore global.ssh.github failed; git over SSH may be refused' >&2
 # Proof the agent works: GitHub answers "Hi <user>! You've successfully authenticated" (exit 1 is normal).
-echo "pipeline-monitor: ssh -T git@github.com: $(ssh -T git@github.com 2>&1 | head -1)" >&2
+echo "pipeline-monitor: ssh -T git@github.com: $(ssh -T git@github.com 2>&1 | sed -n '1p')" >&2
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
