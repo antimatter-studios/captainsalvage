@@ -15,8 +15,12 @@
 # ext4 also with small files stored in their inodes, with the older feature set, and with linear directories). A tool that
 # cannot build one of them fails this script, so the run never quietly checks fewer.
 set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=validation/oracle-files.sh
+source "$here/oracle-files.sh"
+write_start="$(oracle_write_bytes)" || write_start=
 
-share="${1:?usage: ext4-oracle.sh SHARE}"
+share="$(oracle_output_dir "${1:?usage: ext4-oracle.sh SHARE}")"
 out="$share/out"
 rm -rf "${out:?}"
 mkdir -p "$out"
@@ -26,11 +30,14 @@ mkdir "$mnt"
 loop=""
 cleanup() {
     cd /
-    if mountpoint -q "$mnt"; then umount "$mnt" || true; fi
+    oracle_cleanup_mount "$mnt" || return 1
     if [ -n "$loop" ]; then losetup -d "$loop" 2>/dev/null || true; fi
     rm -rf "${work:?}"
+    oracle_report_writes "${0##*/}" "$write_start"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 modprobe loop || true
 modprobe ext4 || true
@@ -133,8 +140,8 @@ build() {
     umount "$mnt"
     losetup -d "$loop"
     loop=""
-    cp --sparse=always "$img" "$out/$name.img"
-    printf '%s\t%s\t%s\t%s\n' "$name" "$flavour" "$block" "$(stat -c %s "$img")" >>"$out/cases.tsv"
+    oracle_publish "$img" "$out/$name.img"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$flavour" "$block" "$(stat -c %s "$out/$name.img")" >>"$out/cases.tsv"
 }
 
 build ext4-4k ext4 4096

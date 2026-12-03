@@ -18,6 +18,9 @@
 #[cfg(target_os = "linux")]
 mod no_sync;
 
+mod oracle_support;
+use oracle_support::{exchange_dir, in_guest};
+
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -32,17 +35,8 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn in_guest() -> bool {
-    std::env::var("FLTH_GUEST").as_deref() == Ok("1")
-}
-
-/// Where the guest and the host each see the share.
 fn share_dir() -> PathBuf {
-    if in_guest() {
-        PathBuf::from("/share/erofs-oracle")
-    } else {
-        repo().join(".vm-share/erofs-oracle")
-    }
+    exchange_dir(&repo(), "erofs-oracle")
 }
 
 /// Runs the oracles in the guest and returns the folder of what they produced.

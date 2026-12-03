@@ -19,8 +19,12 @@
 # The two oracles are compared with each other first: a difference between them fails this script,
 # because an expectation neither agrees on says nothing about the app.
 set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=validation/oracle-files.sh
+source "$here/oracle-files.sh"
+write_start="$(oracle_write_bytes)" || write_start=
 
-share="${1:?usage: oracle.sh SHARE}"
+share="$(oracle_output_dir "${1:?usage: oracle.sh SHARE}")"
 in="$share/in"
 out="$share/out"
 rm -rf "${out:?}"
@@ -31,11 +35,14 @@ mkdir "$mnt"
 loop=""
 cleanup() {
     cd /
-    if mountpoint -q "$mnt"; then umount "$mnt" || true; fi
+    oracle_cleanup_mount "$mnt" || return 1
     if [ -n "$loop" ]; then losetup -d "$loop" 2>/dev/null || true; fi
     rm -rf "${work:?}"
+    oracle_report_writes "${0##*/}" "$write_start"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 modprobe ntfs3
 modprobe loop || true
 
@@ -55,12 +62,26 @@ prng() {
 }
 put() { prng "$2" "$3" >"$1"; }
 
+# Hash the full stream and count its bytes without staging an extracted file.
+stream_report() {
+    python3 -c '
+import hashlib
+import sys
+digest = hashlib.sha256()
+size = 0
+while block := sys.stdin.buffer.read(65536):
+    size += len(block)
+    digest.update(block)
+print(f"{size}\t{digest.hexdigest()}")
+'
+}
+
 # ntfs3g_report IMAGE STREAMS_FILE: the tree as ntfs-3g's own tools read it. System files are
 # not listed, as a mount does not show them either.
 ntfs3g_report() {
     local img="$1" streams="$2"
     walk() {
-        local dir="$1" name path size sum
+        local dir="$1" name path report
         ntfsls -F -p "$dir" "$img" | while IFS= read -r name; do
             case "$name" in
             ./ | ../) ;;
@@ -71,28 +92,25 @@ ntfs3g_report() {
                 ;;
             *)
                 path="${dir%/}/$name"
-                ntfscat "$img" "$path" >"$work/cat"
-                size="$(stat -c %s "$work/cat")"
-                sum="$(sha256sum "$work/cat")"
-                printf 'f\t%s\t%s\t%s\n' "$size" "${sum%% *}" "${path#/}"
+                report="$(ntfscat "$img" "$path" | stream_report)"
+                printf 'f\t%s\t%s\n' "$report" "${path#/}"
                 ;;
             esac
         done
     }
     walk /
     if [ -s "$streams" ]; then
-        local file stream
+        local file stream report
         while IFS=$'\t' read -r file stream; do
-            ntfscat -n "$stream" "$img" "/$file" >"$work/cat"
-            printf 's\t%s\t%s\t%s\n' "$(stat -c %s "$work/cat")" "$(sha256sum "$work/cat" | cut -d' ' -f1)" "$file:$stream"
+            report="$(ntfscat -n "$stream" "$img" "/$file" | stream_report)"
+            printf 's\t%s\t%s\n' "$report" "$file:$stream"
         done <"$streams"
     fi
 }
 
-# ntfs3_report IMAGE: the tree as the kernel's ntfs3 reads it, mounted read-only from a copy.
+# ntfs3_report IMAGE: the tree as ntfs3 reads it from a private file on the guest disk.
 ntfs3_report() {
-    cp --sparse=always "$1" "$work/ro.img"
-    loop="$(losetup --find --show --read-only "$work/ro.img")"
+    loop="$(losetup --find --show --read-only "$1")"
     mount -t ntfs3 -o ro "$loop" "$mnt"
     (
         cd "$mnt"
@@ -107,7 +125,6 @@ ntfs3_report() {
     umount "$mnt"
     losetup -d "$loop"
     loop=""
-    rm -f "$work/ro.img"
 }
 
 # Both oracles on one image, compared with each other before anything else uses them.
@@ -119,7 +136,9 @@ record() { # NAME IMAGE STREAMS_FILE
         cat "$work/fix"
     } >"$out/$name.ntfsfix"
     ntfs3g_report "$img" "$streams" | LC_ALL=C sort >"$out/$name.ntfs3g.tsv"
-    ntfs3_report "$img" | LC_ALL=C sort >"$out/$name.ntfs3.tsv"
+    # Keep loop ownership in this shell so its EXIT trap can clean up on error.
+    ntfs3_report "$img" >"$work/ntfs3.tsv"
+    LC_ALL=C sort "$work/ntfs3.tsv" >"$out/$name.ntfs3.tsv"
     if ! diff <(grep -v '^s' "$out/$name.ntfs3g.tsv") "$out/$name.ntfs3.tsv" >"$work/diff"; then
         echo "oracle.sh: ntfs-3g and ntfs3 disagree about $name:" >&2
         cat "$work/diff" >&2
@@ -130,10 +149,15 @@ record() { # NAME IMAGE STREAMS_FILE
 shopt -s nullglob
 for image in "$in"/*.img; do
     name="$(basename "$image" .img)"
-    cp --sparse=always "$image" "$work/$name.img"
+    if [ "$(stat -c %d "$image")" = "$(stat -c %d "$work")" ]; then
+        local_image="$image"
+    else
+        local_image="$work/$name.img"
+        oracle_copy "$image" "$local_image"
+    fi
     streams="$in/$name.streams"
     [ -f "$streams" ] || streams=/dev/null
-    record "$name" "$work/$name.img" "$streams"
+    record "$name" "$local_image" "$streams"
     rm -f "$work/$name.img"
 done
 
@@ -160,13 +184,12 @@ populate() { # CLUSTER_BYTES
     mkdir fill
     i=0
     while dd if=/dev/zero of="fill/f$i" bs=8192 count=1 2>/dev/null; do i=$((i + 1)); done
-    sync
+    sync -f "$mnt"
     for j in $(seq 0 2 99); do rm "fill/f$j"; done
-    sync
+    sync -f "$mnt"
     put fragmented.bin fragmented 327680
     # Room for the files removed later, in clusters nothing else wants.
     for j in $(seq 100 109); do rm "fill/f$j"; done
-    sync
     cd /
 }
 for cluster in 512 4096; do
@@ -189,15 +212,13 @@ for cluster in 512 4096; do
     : >"$out/$name.deleted.tsv"
     put "$mnt/deleted-keepsake.bin" keepsake 20000
     put "$mnt/deleted-small.txt" deletedsmall 300
-    sync
+    sync -f "$mnt"
     for file in deleted-keepsake.bin deleted-small.txt; do
         printf 'f\t%s\t%s\t%s\n' "$(stat -c %s "$mnt/$file")" "$(sha256sum "$mnt/$file" | cut -d' ' -f1)" "$file" >>"$out/$name.deleted.tsv"
         rm "$mnt/$file"
     done
-    sync
     umount "$mnt"
-    cp --sparse=always "$img" "$out/$name.img"
     record "$name" "$img" /dev/null
-    rm -f "$img"
+    oracle_publish "$img" "$out/$name.img"
 done
 echo "oracle.sh: done"

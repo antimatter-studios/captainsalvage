@@ -32,8 +32,13 @@
 #[cfg(target_os = "linux")]
 mod no_sync;
 
+mod oracle_support;
+use oracle_support::{exchange_dir, in_guest};
+
 use captainsalvage::filesystem::generic::GenericVolume;
+use captainsalvage::source::{BlockSource, FileSource, ReadStats};
 use fs_core::layers::{CandidateKind, CandidateState, FileAPI, Integrity, NodeKind};
+use fs_core::FileDevice;
 use fs_squashfs::layers::SquashfsVolume;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,17 +61,8 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn in_guest() -> bool {
-    std::env::var("FLTH_GUEST").as_deref() == Ok("1")
-}
-
-/// Where the guest and the host each see the share.
 fn share_dir() -> PathBuf {
-    if in_guest() {
-        PathBuf::from("/share/squashfs-oracle")
-    } else {
-        repo().join(".vm-share/squashfs-oracle")
-    }
+    exchange_dir(&repo(), "squashfs-oracle")
 }
 
 /// Runs the oracles in the guest and returns the folder of what they produced.
@@ -149,29 +145,6 @@ fn sha(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-/// An image in memory, read through rust-fs-core's trait, which the SquashFS driver is built on.
-struct Memory(Vec<u8>);
-
-impl fs_core::BlockRead for Memory {
-    fn read_at(&self, offset: u64, output: &mut [u8]) -> fs_core::Result<()> {
-        let outside = || fs_core::Error::OutOfBounds {
-            offset,
-            len: output.len() as u64,
-            size: self.0.len() as u64,
-        };
-        let start = usize::try_from(offset).map_err(|_| outside())?;
-        let bytes = self
-            .0
-            .get(start..start.saturating_add(output.len()))
-            .ok_or_else(outside)?;
-        output.copy_from_slice(bytes);
-        Ok(())
-    }
-    fn size_bytes(&self) -> u64 {
-        self.0.len() as u64
-    }
 }
 
 type Squashfs = GenericVolume<SquashfsVolume>;
@@ -316,13 +289,14 @@ fn the_app_lists_and_copies_every_image_the_kernel_reads_byte_for_byte() {
     let names: Vec<&str> = cases.iter().map(|(name, _, _)| name.as_str()).collect();
     assert_eq!(names, IMAGES, "the oracle made another set of images");
     for (name, compressor, block) in cases {
-        let image = std::fs::read(oracle_output().join(format!("{name}.img"))).unwrap();
+        let image = oracle_output().join(format!("{name}.img"));
         let oracle = read_tree(&oracle_output().join(format!("{name}.kernel.tsv")));
         assert!(
             oracle.files.len() >= 400 && !oracle.links.is_empty() && oracle.dirs.len() >= 4,
             "{name}: the oracle's tree is too small to check anything: {oracle:?}"
         );
-        let volume = Squashfs::open_for_salvage(Arc::new(Memory(image))).unwrap();
+        let volume =
+            Squashfs::open_for_salvage(Arc::new(FileDevice::open(&image).unwrap())).unwrap();
         assert_eq!(volume.format(), "squashfs", "{name}");
         assert_eq!(
             volume.geometry().unwrap().allocation_unit,
@@ -357,7 +331,7 @@ fn the_app_lists_and_copies_every_image_the_kernel_reads_byte_for_byte() {
 /// preview's range reader and copied out, with the folders, and with the hash of the bytes each copy holds.
 fn app_view(
     name: &str,
-    image: Vec<u8>,
+    image: &Path,
 ) -> (
     Tree,
     BTreeMap<String, String>,
@@ -366,7 +340,6 @@ fn app_view(
     use captainsalvage::export::CopyRequest;
     use captainsalvage::scan::{run_scan, ScanOptions};
     use captainsalvage::session::Session;
-    use captainsalvage::source::MemorySource;
     use captainsalvage::workspace::Workspace;
     use std::sync::atomic::AtomicBool;
     let path = std::env::temp_dir().join(format!(
@@ -376,7 +349,7 @@ fn app_view(
     let _ = std::fs::remove_dir_all(&path);
     let session = Session::with_source(
         Path::new("/test/squashfs-oracle"),
-        Arc::new(MemorySource::new(image)),
+        Arc::new(FileSource::open(image).unwrap()),
         Workspace::at(&path).unwrap(),
     )
     .unwrap();
@@ -490,11 +463,11 @@ fn app_view(
 #[test]
 fn the_app_opens_scans_browses_previews_and_copies_every_image_as_the_kernel_lists_it() {
     for (name, _, _) in cases() {
-        let image = std::fs::read(oracle_output().join(format!("{name}.img"))).unwrap();
+        let image = oracle_output().join(format!("{name}.img"));
         let oracle = read_tree(&oracle_output().join(format!("{name}.kernel.tsv")));
         let oracle_links = oracle.links.clone();
         assert!(!oracle_links.is_empty(), "{name}");
-        let (shown, copies, ranges) = app_view(&name, image);
+        let (shown, copies, ranges) = app_view(&name, &image);
         // A symbolic link is listed as a file that holds its target: the kernel's links, so.
         let mut kernel = Tree {
             links: BTreeMap::new(),
@@ -533,10 +506,12 @@ fn the_app_opens_scans_browses_previews_and_copies_every_image_as_the_kernel_lis
 }
 
 /// Opens and scans an image as a person does.
-fn scanned_session(name: &str, image: Vec<u8>) -> Arc<captainsalvage::session::Session> {
+fn scanned_session(
+    name: &str,
+    image: Arc<dyn BlockSource>,
+) -> Arc<captainsalvage::session::Session> {
     use captainsalvage::scan::{run_scan, ScanOptions};
     use captainsalvage::session::Session;
-    use captainsalvage::source::MemorySource;
     use captainsalvage::workspace::Workspace;
     use std::sync::atomic::AtomicBool;
     let path = std::env::temp_dir().join(format!(
@@ -546,7 +521,7 @@ fn scanned_session(name: &str, image: Vec<u8>) -> Arc<captainsalvage::session::S
     let _ = std::fs::remove_dir_all(&path);
     let session = Session::with_source(
         Path::new("/test/squashfs-damaged-data"),
-        Arc::new(MemorySource::new(image)),
+        image,
         Workspace::at(&path).unwrap(),
     )
     .unwrap();
@@ -593,13 +568,42 @@ fn browsed(session: &captainsalvage::session::Session) -> BTreeMap<String, (bool
     found
 }
 
+/// The damaged view reads the same disk image, with sixteen byte flips.
+struct DamagedImage {
+    image: Arc<FileSource>,
+    offset: u64,
+}
+
+impl BlockSource for DamagedImage {
+    fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> std::io::Result<()> {
+        self.image.read_exact_at(offset, buffer)?;
+        let start = offset.max(self.offset);
+        let end = (offset + buffer.len() as u64).min(self.offset + 16);
+        if start < end {
+            for byte in &mut buffer[(start - offset) as usize..(end - offset) as usize] {
+                *byte ^= 0xA5;
+            }
+        }
+        Ok(())
+    }
+
+    fn read_stats(&self) -> ReadStats {
+        self.image.read_stats()
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.image.byte_len()
+    }
+}
+
 #[test]
 fn one_damaged_data_block_costs_only_that_file() {
     use captainsalvage::export::CopyRequest;
     use captainsalvage::ranges::{Provenance, RangeKind};
     let name = "gzip-128k";
-    let image = std::fs::read(oracle_output().join(format!("{name}.img"))).unwrap();
+    let image = oracle_output().join(format!("{name}.img"));
     let kernel = read_tree(&oracle_output().join(format!("{name}.kernel.tsv")));
+    let image = Arc::new(FileSource::open(image).unwrap());
     let clean = scanned_session("clean", image.clone());
 
     // The third compressed data block of `compressible.txt`, where the clean image says it is.
@@ -618,12 +622,11 @@ fn one_damaged_data_block_costs_only_that_file() {
         panic!("a compressed range has a place on the image")
     };
     // Sixteen bytes in the middle of the stored block are flipped: the stream no longer decodes, and nothing else is touched.
-    let mut damaged = image.clone();
-    let middle = (offset + length / 2) as usize;
-    for byte in &mut damaged[middle..middle + 16] {
-        *byte ^= 0xA5;
-    }
-    let session = scanned_session("damaged", damaged);
+    let damaged = DamagedImage {
+        image,
+        offset: offset + length / 2,
+    };
+    let session = scanned_session("damaged", Arc::new(damaged));
 
     // Every entry is still listed, as before.
     assert_eq!(

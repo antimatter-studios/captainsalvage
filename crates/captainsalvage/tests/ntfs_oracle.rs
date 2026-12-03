@@ -17,12 +17,17 @@
 #[cfg(target_os = "linux")]
 mod no_sync;
 
+mod oracle_support;
+use oracle_support::{exchange_dir, in_guest};
+
 mod ntfs_support;
 
 use captainsalvage::engine::Engine;
 use captainsalvage::export::CopyRequest;
 use captainsalvage::session::Session;
-use fs_ntfs::block_io::BlockIo;
+use fs_core::FileDevice;
+use fs_ntfs::block_io::{BlockIo, PathIo};
+use fs_ntfs::volume::Volume;
 use ntfs_support::*;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -30,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 // ------------------------------------------------------------------ the VM
 
@@ -38,34 +43,68 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn in_guest() -> bool {
-    std::env::var("FLTH_GUEST").as_deref() == Ok("1")
-}
-
-/// Where the guest and the host each see the share.
 fn share_dir() -> PathBuf {
-    if in_guest() {
-        PathBuf::from("/share/ntfs-oracle")
-    } else {
-        repo().join(".vm-share/ntfs-oracle")
-    }
+    exchange_dir(&repo(), "ntfs-oracle")
 }
 
-/// The images the driver makes for the oracles to read, by name.
-/// A named stream the driver wrote: the file, the stream's name, and its bytes.
+/// The expected contents are kept alongside the one image made by the driver.
+type Files = Vec<(&'static str, Vec<u8>)>;
 type Stream = (&'static str, &'static str, Vec<u8>);
+static DRIVER_FILES: OnceLock<Files> = OnceLock::new();
 
-fn driver_images() -> Vec<(&'static str, Fixture, Vec<Stream>)> {
-    let streams: Vec<Stream> = vec![("docs/note.txt", "meta", b"alternate stream bytes".to_vec())];
-    let mut fixture = fixture();
-    let mut device = Image(Arc::new(Mutex::new(fixture.image.clone())));
-    for (file, stream, data) in &streams {
-        fs_ntfs::write::write_named_stream_io(&mut device, &format!("/{file}"), stream, data)
-            .unwrap();
+fn driver_streams() -> Vec<Stream> {
+    vec![("docs/note.txt", "meta", b"alternate stream bytes".to_vec())]
+}
+
+fn write_driver_image(path: &Path, streams: &[Stream]) -> Files {
+    std::fs::File::create(path)
+        .unwrap()
+        .set_len(IMAGE_BYTES as u64)
+        .unwrap();
+    let mut io = PathIo::open_rw(path).unwrap();
+    fs_ntfs::mkfs::format_filesystem(
+        &mut io,
+        IMAGE_BYTES as u64,
+        CLUSTER as u32,
+        1024,
+        Some("SALVAGE"),
+        Some(0xCA55_0000_0000_2024),
+    )
+    .unwrap();
+    drop(io);
+    let volume = Volume::open_writable(FileDevice::open_rw(path).unwrap()).unwrap();
+    let files = populate(&volume);
+    drop(volume);
+    let mut io = PathIo::open_rw(path).unwrap();
+    for (file, stream, data) in streams {
+        fs_ntfs::write::write_named_stream_io(&mut io, &format!("/{file}"), stream, data).unwrap();
     }
-    device.sync().unwrap();
-    fixture.image = device.0.lock().unwrap().clone();
-    vec![("driver-4096", fixture, streams)]
+    io.sync().unwrap();
+    files
+}
+
+fn hash_reader(mut reader: impl Read) -> (u64, String) {
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 8192];
+    let mut size = 0;
+    loop {
+        let count = reader.read(&mut buffer).unwrap();
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+        size += count as u64;
+    }
+    let hex = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    (size, hex)
+}
+
+fn image_sha(path: &Path) -> String {
+    hash_reader(std::fs::File::open(path).unwrap()).1
 }
 
 /// Writes the driver's images, runs the oracles over them in the guest, and returns the folder
@@ -77,14 +116,13 @@ fn oracle_output() -> &'static PathBuf {
         let input = share.join("in");
         let _ = std::fs::remove_dir_all(&share);
         std::fs::create_dir_all(&input).unwrap();
-        for (name, fixture, streams) in driver_images() {
-            std::fs::write(input.join(format!("{name}.img")), &fixture.image).unwrap();
-            let lines: String = streams
-                .iter()
-                .map(|(file, stream, _)| format!("{file}\t{stream}\n"))
-                .collect();
-            std::fs::write(input.join(format!("{name}.streams")), lines).unwrap();
-        }
+        let streams = driver_streams();
+        let files = write_driver_image(&input.join("driver-4096.img"), &streams);
+        let lines: String = streams
+            .iter()
+            .map(|(file, stream, _)| format!("{file}\t{stream}\n"))
+            .collect();
+        std::fs::write(input.join("driver-4096.streams"), lines).unwrap();
         let status = if in_guest() {
             Command::new("bash")
                 .arg(repo().join("validation/oracle.sh"))
@@ -113,6 +151,7 @@ fn oracle_output() -> &'static PathBuf {
              VM (scripts/vm-setup.sh). validation/oracle.sh also fails when ntfs-3g and ntfs3 \
              disagree with each other."
         );
+        DRIVER_FILES.set(files).unwrap();
         share.join("out")
     })
 }
@@ -294,29 +333,13 @@ fn the_cli_reads_the_same_files_as_the_kernel() {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut hash = Sha256::new();
-        let mut stdout = cat.stdout.take().unwrap();
-        let mut buffer = [0; 8192];
-        let mut size = 0u64;
-        loop {
-            let count = stdout.read(&mut buffer).unwrap();
-            if count == 0 {
-                break;
-            }
-            hash.update(&buffer[..count]);
-            size += count as u64;
-        }
+        let observed = hash_reader(cat.stdout.take().unwrap());
         let status = cat.wait().unwrap();
         assert!(
             status.success(),
             "{name}: filesystem cat exited with {status}"
         );
-        let digest: String = hash
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        assert_eq!((size, digest), oracle.files[path], "{name}: {path}");
+        assert_eq!(observed, oracle.files[path], "{name}: {path}");
     }
 }
 
@@ -365,12 +388,12 @@ fn what_the_driver_wrote_is_read_the_same_by_ntfs3g_ntfs3_and_the_app() {
     let image = share_dir().join("in/driver-4096.img");
     let oracle = read_tree(&out.join("driver-4096.ntfs3g.tsv"));
     let kernel = read_tree(&out.join("driver-4096.ntfs3.tsv"));
-    let before = sha(&std::fs::read(&image).unwrap());
+    let before = image_sha(&image);
     let session = scanned(&image, "driver-oracle");
     let app = app_tree(&session);
     // What was written is what both oracles read, and what the app reports.
-    let (_, fixture, streams) = driver_images().remove(0);
-    for (path, content) in &fixture.files {
+    let files = DRIVER_FILES.get().unwrap();
+    for (path, content) in files {
         let name = &path[1..];
         if name.starts_with("gone") {
             continue;
@@ -383,7 +406,7 @@ fn what_the_driver_wrote_is_read_the_same_by_ntfs3g_ntfs3_and_the_app() {
     assert_eq!(found, "", "the app and the oracles disagree:\n{found}");
     assert_live(&session, "driver-4096");
     // The alternate stream: ntfs-3g reads it, and the app lists it with the same length.
-    for (file, stream, data) in &streams {
+    for (file, stream, data) in &driver_streams() {
         let key = format!("{file}:{stream}");
         assert_eq!(
             oracle.streams.get(&key),
@@ -412,13 +435,13 @@ fn what_the_driver_wrote_is_read_the_same_by_ntfs3g_ntfs3_and_the_app() {
             .read_entry_range(gone["id"].as_i64().unwrap(), 0, 12_000)
             .unwrap()
             .data),
-        sha(fixture.content("/gone.bin"))
+        sha(&files
+            .iter()
+            .find(|(path, _)| *path == "/gone.bin")
+            .unwrap()
+            .1)
     );
-    assert_eq!(
-        sha(&std::fs::read(&image).unwrap()),
-        before,
-        "the image was written"
-    );
+    assert_eq!(image_sha(&image), before, "the image was written");
     assert!(session.verify_unchanged().unwrap().unchanged);
 }
 
@@ -491,7 +514,7 @@ fn what_the_app_copies_is_what_the_oracles_read() {
     );
 }
 
-fn layered_fragmented_file(image: Vec<u8>, location: fs_core::layers::Extent) -> (u64, String) {
+fn layered_fragmented_file(image: &Path, location: fs_core::layers::Extent) -> (u64, String) {
     use captainsalvage::filesystem::drivers::DriverAccess;
     use captainsalvage::filesystem::generic::GenericVolume;
     use fs_core::layers::CandidateKind;
@@ -499,7 +522,7 @@ fn layered_fragmented_file(image: Vec<u8>, location: fs_core::layers::Extent) ->
     use std::ops::ControlFlow;
 
     let volume =
-        GenericVolume::<NtfsVolume<Image>>::open_for_salvage(Image(Arc::new(Mutex::new(image))))
+        GenericVolume::<NtfsVolume<FileDevice>>::open_for_salvage(FileDevice::open(image).unwrap())
             .unwrap();
     let driver: &dyn DriverAccess = &volume;
     let mut candidate = None;
@@ -533,8 +556,7 @@ fn mkntfs_matches(name: &str) {
         oracle.files.len() > 150,
         "{name}: the oracle's own image is too small"
     );
-    let bytes = std::fs::read(&image).unwrap();
-    let before = sha(&bytes);
+    let before = image_sha(&image);
     let session = scanned(&image, name);
     let app = app_tree(&session);
     let found = differences(&oracle, &app);
@@ -564,7 +586,7 @@ fn mkntfs_matches(name: &str) {
         session.volume.geometry.record_size,
     );
     assert_eq!(
-        &layered_fragmented_file(bytes, location),
+        &layered_fragmented_file(&image, location),
         oracle.files.get("fragmented.bin").unwrap(),
         "{name}: the layered walk disagrees with the kernel"
     );
@@ -587,7 +609,7 @@ fn mkntfs_matches(name: &str) {
             "{name}: deleted {file} no longer reads as it was written"
         );
     }
-    assert_eq!(sha(&std::fs::read(&image).unwrap()), before);
+    assert_eq!(image_sha(&image), before);
     assert!(session.verify_unchanged().unwrap().unchanged);
 }
 

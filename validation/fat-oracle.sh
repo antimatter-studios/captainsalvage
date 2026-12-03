@@ -23,9 +23,12 @@
 # The oracles are compared with each other first: a difference between the kernel and mtools fails
 # this script, because an expectation neither agrees on says nothing about the app.
 set -euo pipefail
-
-share="${1:?usage: fat-oracle.sh SHARE}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=validation/oracle-files.sh
+source "$here/oracle-files.sh"
+write_start="$(oracle_write_bytes)" || write_start=
+
+share="$(oracle_output_dir "${1:?usage: fat-oracle.sh SHARE}")"
 out="$share/out"
 rm -rf "${out:?}"
 mkdir -p "$out"
@@ -35,11 +38,14 @@ mkdir "$mnt"
 loop=""
 cleanup() {
     cd /
-    if mountpoint -q "$mnt"; then umount "$mnt" || true; fi
+    oracle_cleanup_mount "$mnt" || return 1
     if [ -n "$loop" ]; then losetup -d "$loop" 2>/dev/null || true; fi
     rm -rf "${work:?}"
+    oracle_report_writes "${0##*/}" "$write_start"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 modprobe loop || true
 modprobe vfat || true
@@ -149,15 +155,14 @@ populate() {
     for ((i = 0; i < 120; i++)); do
         printf 'entry %04d\n' "$i" >"$(printf 'many/entry file with a long name %04d.txt' "$i")"
     done
-    sync
     put gone-big.bin gonebig 40000
     put gone-small.txt gonesmall 300
-    sync
+    # Preserve deleted data before the kernel frees its clusters.
+    sync -f "$mnt"
     for file in gone-big.bin gone-small.txt; do
         printf 'f\t%s\t%s\t%s\n' "$(stat -c %s "$file")" "$(sha256sum "$file" | cut -d' ' -f1)" "$file" >>"$deleted"
         rm "$file"
     done
-    sync
     cd "$work"
 }
 
@@ -180,13 +185,12 @@ damage() { # NAME IMAGE KIND SECTOR RECIPES...
     local name="$1" img="$2" kind="$3" sector="$4" recipe touched
     shift 4
     for recipe in "$@"; do
-        cp --sparse=always "$img" "$work/damaged.img"
+        oracle_copy "$img" "$work/damaged.img"
         touched="$(python3 "$here/damage.py" "$work/damaged.img" "$recipe" | cut -f2)"
         attach "$work/damaged.img" 0 "$(stat -c %s "$work/damaged.img")" "$sector" ro
         fsck_record "$kind" "$loop" "$out/$name-$recipe.fsck"
         detach
-        cp --sparse=always "$work/damaged.img" "$out/$name-$recipe.img"
-        rm -f "$work/damaged.img"
+        oracle_publish "$work/damaged.img" "$out/$name-$recipe.img"
         printf '%s-%s\t%s\t%s\t%s\n' "$name" "$recipe" "$name" "$recipe" "$touched" >>"$out/damage.tsv"
     done
 }
@@ -258,7 +262,6 @@ build() {
         fi
     fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$sector" "$cluster" "$offset" "$size" "$mtools" >>"$out/cases.tsv"
-    cp --sparse=always "$img" "$out/$name.img"
     case "$name" in
     fat12-512 | fat16-512 | fat32-512)
         damage "$name" "$img" "$kind" "$sector" fat-zeroed chain-cut chain-loop chain-crosslinked differing-fats
@@ -267,7 +270,7 @@ build() {
         damage "$name" "$img" "$kind" "$sector" chain-cut chain-loop chain-crosslinked entry-checksum
         ;;
     esac
-    rm -f "$img"
+    oracle_publish "$img" "$out/$name.img"
 }
 
 : >"$out/cases.tsv"
