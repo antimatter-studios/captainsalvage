@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Build a small tree with a reference formatter and report what an independent reader returns.
 set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=validation/oracle-files.sh
+source "$here/oracle-files.sh"
+write_start="$(oracle_write_bytes)" || write_start=
 format="$1"
-out="$2"
+out="$(oracle_output_dir "$2")"
 mkdir -p "$out"
 reference_root=
 fuse_pid=
@@ -27,15 +31,21 @@ unmount() {
 
 cleanup() {
     if mountpoint -q "$mountpoint"; then
-        unmount || true
+        if ! unmount && ! umount -l "$mountpoint"; then
+            return 1
+        fi
     fi
     if [ -n "$fuse_pid" ]; then
         kill "$fuse_pid" 2>/dev/null || true
         wait "$fuse_pid" || true
     fi
+    oracle_cleanup_mount "$mountpoint" || return 1
     rm -rf "$work"
+    oracle_report_writes "$format oracle" "$write_start"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 modprobe loop || true
 truncate -s 320M "$image"
 populate() {
@@ -88,4 +98,4 @@ fi
     done < <(find . -type f -print0)
 ) > "$out/kernel.tsv"
 unmount
-cp --sparse=always "$image" "$out/volume.img"
+oracle_publish "$image" "$out/volume.img"

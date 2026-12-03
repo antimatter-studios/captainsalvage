@@ -127,6 +127,16 @@ pub fn format() -> Image {
 pub fn fixture() -> Fixture {
     let image = format();
     let volume = Volume::open_writable(image.clone()).unwrap();
+    let files = populate(&volume);
+    drop(volume);
+    let bytes = image.0.lock().unwrap().clone();
+    Fixture {
+        image: bytes,
+        files,
+    }
+}
+
+pub fn populate<Device: BlockDevice>(volume: &Volume<Device>) -> Vec<(&'static str, Vec<u8>)> {
     let mut files: Vec<(&'static str, Vec<u8>)> = Vec::new();
     volume.create_directory("/", "docs").unwrap();
     volume.create_directory("/docs", "deep").unwrap();
@@ -164,12 +174,7 @@ pub fn fixture() -> Fixture {
     volume.remove_file("/gone.bin").unwrap();
     volume.remove_file("/gone.txt").unwrap();
     volume.flush().unwrap();
-    drop(volume);
-    let bytes = image.0.lock().unwrap().clone();
-    Fixture {
-        image: bytes,
-        files,
-    }
+    files
 }
 
 pub fn workspace(label: &str) -> Workspace {

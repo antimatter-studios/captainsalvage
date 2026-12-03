@@ -50,6 +50,9 @@
 #[cfg(target_os = "linux")]
 mod no_sync;
 
+mod oracle_support;
+use oracle_support::{exchange_dir, in_guest};
+
 use captainsalvage::disk::{DiskRegion, RawDisk};
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::export::CopyRequest;
@@ -131,17 +134,8 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn in_guest() -> bool {
-    std::env::var("FLTH_GUEST").as_deref() == Ok("1")
-}
-
-/// Where the guest and the host each see the share.
 fn share_dir() -> PathBuf {
-    if in_guest() {
-        PathBuf::from("/share/fat-oracle")
-    } else {
-        repo().join(".vm-share/fat-oracle")
-    }
+    exchange_dir(&repo(), "fat-oracle")
 }
 
 /// Runs the oracles in the guest and returns the folder of what they produced.

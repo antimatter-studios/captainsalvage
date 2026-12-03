@@ -7,6 +7,9 @@
 # refuses a guest whose kernel has neither. And squashfs-tools, which validation/squashfs-oracle.sh
 # uses beside the kernel's squashfs driver, and refuses a guest whose kernel lacks that driver.
 set -euo pipefail
+# The harness sends this setup script as a temporary file and mounts the checkout at /repo.
+# shellcheck source=validation/oracle-files.sh
+source /repo/validation/oracle-files.sh
 export DEBIAN_FRONTEND=noninteractive
 running="$(uname -r)"
 if ! modinfo -k "$running" ntfs3 >/dev/null 2>&1 || ! modprobe ntfs3; then
@@ -14,8 +17,8 @@ if ! modinfo -k "$running" ntfs3 >/dev/null 2>&1 || ! modprobe ntfs3; then
     exit 1
 fi
 started=$SECONDS
-apt-get update -qq
-apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils xfsprogs btrfs-progs
+oracle_measure "guest apt indexes" apt-get -o Acquire::Languages=none -o Acquire::GzipIndexes=true update -qq
+oracle_measure "guest oracle packages" apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils xfsprogs btrfs-progs ca-certificates curl
 echo "timed: oracle tools $((SECONDS - started)) s"
 modprobe loop || true
 modprobe vfat || true
@@ -34,12 +37,15 @@ echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | head -1)"
 
 # This guest has no bcachefs kernel driver. Reuse the pinned driver's independent userspace
 # reference setup, which builds its FUSE reader inside a Debian 13 chroot in the guest.
-apt-get install -y -qq ca-certificates curl
 reference_setup="$(mktemp)"
 trap 'rm -f "$reference_setup"' EXIT
 curl -fsSL --retry 3 -o "$reference_setup" https://raw.githubusercontent.com/antimatter-studios/rust-fs-bcachefs/f0b9c463d3c84930f24f4ff47a221513d946345e/scripts/vm-setup.sh
 printf '%s  %s\n' fabffc223fa2f8041b16ae1b5e3014f5b08c36cc9c8b74bddee64651b3e13fa6 "$reference_setup" | sha256sum --check
 started=$SECONDS
-bash "$reference_setup"
+# Keep the pinned reference build and FUSE support. Its disposable Rust build
+# does not need debug information or an incremental compilation cache.
+oracle_measure "guest bcachefs reference setup" env \
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_RELEASE_DEBUG=0 \
+    bash "$reference_setup"
 echo "timed: bcachefs tools, built from source $((SECONDS - started)) s"
 modprobe fuse || true

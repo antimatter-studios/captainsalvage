@@ -4,6 +4,9 @@
 #[cfg(target_os = "linux")]
 mod no_sync;
 
+mod oracle_support;
+use oracle_support::{exchange_dir, in_guest};
+
 use captainsalvage::export::CopyRequest;
 use captainsalvage::filesystem::FilesystemKind;
 use captainsalvage::scan::{run_scan, ScanOptions};
@@ -27,18 +30,13 @@ fn sha(bytes: &[u8]) -> String {
 
 fn oracle_matches(format: &str, kind: FilesystemKind) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let guest = std::env::var("FLTH_GUEST").as_deref() == Ok("1");
     let label = format!("{format}-format-oracle");
-    let share = if guest {
-        Path::new("/share").join(&label)
-    } else {
-        repo.join(".vm-share").join(&label)
-    };
+    let share = exchange_dir(&repo, &label);
     if share.exists() {
         std::fs::remove_dir_all(&share).unwrap();
     }
     std::fs::create_dir_all(&share).unwrap();
-    let status = if guest {
+    let status = if in_guest() {
         Command::new("bash")
             .arg(repo.join("validation/driver-format-oracle.sh"))
             .arg(format)
