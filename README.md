@@ -663,7 +663,7 @@ uncompressed in the file's record, and the app called such a file unreadable and
 copies. And a name longer than the destination allows was cut at its end, so a long name lost its
 extension when copied.
 
-Not checked: a live NTFS mount, the window tests, a real damaged NTFS drive, reparse points
+Not checked by the oracles: a live NTFS mount, the window, a real damaged NTFS drive, reparse points
 followed to their targets, EFS-encrypted files, `$Extend` metadata, a volume with a damaged
 `$LogFile`, and a whole disk with a partition table written by Windows (the images are the
 volume alone). A volume a kernel or ntfs-3g has deleted a file from through ntfs3 keeps nothing
@@ -1184,7 +1184,7 @@ Rust engine (`crates/captainsalvage/src`) and the Tauri crate (`src-tauri/src`) 
 and our TypeScript (`src/`) with Node's coverage, and fails when a part is more than half a percentage
 point under `docs/coverage-baseline.json`. CI runs it on every pull request that changes more than documentation. The baseline when it was
 captured (19 November 2026, v0.4.6): engine 87.28% of lines, 83.60% of regions; Tauri crate 2.09% of
-lines (the window's commands are driven by the window tests, which CI cannot run); TypeScript 98.82% of
+lines (the window's commands are driven by the window tests, which are not part of this measure); TypeScript 98.82% of
 lines, but only of the 6 files in `src/` that the Node tests load, out of 51 (the 13,131 lines of the
 others, the window's components, are exercised only by the window tests). Raise the baseline in the pull
 request that earned it, from CI's numbers, not this machine's (CI skips the tests that need local tools, so a

@@ -13,7 +13,7 @@ Needs ntfs.img (see the README). Copies only into this folder, and removes what 
 never mounted or attached: it is read as a file."""
 import hashlib, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import SCRATCH, call, check, finish, js, probe, scan_and_reopen, start, wait_for, investigate
+from harness import SCRATCH, call, check, finish, js, probe, scan_and_reopen, start, wait_for, wait_for_copy, investigate
 
 OUT = os.path.join(SCRATCH, 'ntfs-unknown-out')
 shutil.rmtree(OUT, ignore_errors=True)
@@ -85,8 +85,8 @@ try:
        "i.dispatchEvent(new Event('input',{bubbles:true}));})()" % json.dumps(OUT))
     check('the plan counts one file', wait_for("document.querySelector('.export-dialog .copy-total-line strong')?.textContent.startsWith('1 ')"), True)
     js("document.querySelector('.export-dialog .primary')?.click()")
+    status = wait_for_copy()
     check('the copy finishes', wait_for("document.querySelector('.export-dialog .copy-progress strong')?.textContent === 'Copy finished'"), True)
-    status = call('copy_status')
     check('one file made, none failed or partial', (status['filesDone'], status['filesFailed'], status['filesPartial']), (1, 0, 0))
     made = os.path.join(OUT, 'frag.bin')
     check('the copy is the file, byte for byte', open(made, 'rb').read() if os.path.isfile(made) else None, FRAG)

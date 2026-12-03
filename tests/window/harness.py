@@ -69,6 +69,26 @@ def wait_for(expression, seconds=60):
     return False
 
 
+def wait_for_copy(idle_seconds=120):
+    """Observe the app's copy worker from the test process."""
+    previous = None
+    last_progress = time.monotonic()
+    while True:
+        status = call('copy_status')
+        if status.get('state') == 'finished':
+            return status
+        if status.get('state') not in ('', 'running'):
+            raise SystemExit(f'copy did not finish: {status!r}')
+        now = time.monotonic()
+        counters = tuple(status.get(name, 0) for name in ('bytesDone', 'filesDone', 'filesSkipped', 'filesFailed'))
+        if counters != previous:
+            previous = counters
+            last_progress = now
+        if now - last_progress >= idle_seconds:
+            raise SystemExit(f'copy worker made no progress for {idle_seconds}s: {status!r}')
+        time.sleep(0.1)
+
+
 def require_test_hooks(binary):
     """Stops a test that was pointed at a build without the test hooks (the shipped app has none:
     it cannot run script in its window). Build the right one with scripts/build-test-app.sh, which
@@ -95,6 +115,25 @@ def renamed_copy(binary):
     return os.path.join(target, 'Contents', 'MacOS', os.path.basename(binary))
 
 
+def app_output():
+    """Where the app's own output goes: kept beside a failure when SALVAGE_WINDOW_FAILURES names a folder."""
+    folder = os.environ.get('SALVAGE_WINDOW_FAILURES')
+    return open(os.path.join(folder, 'app.txt'), 'ab') if folder else subprocess.DEVNULL
+
+
+def picture_of_a_failure():
+    """Saves the window as it was when a check failed, when SALVAGE_WINDOW_FAILURES names a folder."""
+    folder = os.environ.get('SALVAGE_WINDOW_FAILURES')
+    child = state.get('child')
+    if not folder or child is None or child.poll() is not None or all(ok for _, ok in results):
+        return
+    try:
+        from screenshot_helper import screenshot
+        screenshot(os.path.join(folder, 'window.png'))
+    except Exception as error:
+        print('no picture of the window:', error, flush=True)
+
+
 def start(binary, seconds=600):
     signal.signal(signal.SIGALRM, _timeout)
     signal.alarm(seconds)
@@ -108,7 +147,7 @@ def start(binary, seconds=600):
     # The fake home has no global preferences, so App Nap is turned off here. SALVAGE_TEST_NAP
     # leaves it on, for reproducing a nap problem.
     nap = [] if os.environ.get('SALVAGE_TEST_NAP') else ['-NSAppSleepDisabled', 'YES']
-    state['child'] = subprocess.Popen([program] + nap, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    state['child'] = subprocess.Popen([program] + nap, env=env, stdin=subprocess.DEVNULL, stdout=app_output(), stderr=subprocess.STDOUT)
     for _ in range(90):
         time.sleep(1)
         if os.path.exists(state['cfg']):
@@ -166,6 +205,8 @@ def finish():
         print('STOPPED by an error:', flush=True)
         traceback.print_exception(error)
         results.append(('the test ran to the end', False))
+    signal.alarm(0)
+    picture_of_a_failure()
     child = state.get('child')
     if child is not None and child.poll() is None:
         child.terminate()

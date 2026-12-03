@@ -24,10 +24,17 @@ EOF
 rm -f arctest.dmg arctest.cdr arctest.img
 hdiutil create -size 30m -fs ExFAT -layout NONE -volname ArcTest arctest.dmg -quiet
 ATTACHED=$(hdiutil attach arctest.dmg -nobrowse)
-M=$(echo "$ATTACHED" | awk '/ArcTest/ {print $NF}')
+# Whatever stops this, the image does not stay attached.
 DEV=$(echo "$ATTACHED" | awk '/^\/dev\/disk/ {print $1; exit}')
+trap 'hdiutil detach "$DEV" -force -quiet' EXIT
+M=$(echo "$ATTACHED" | awk '/ArcTest/ {print $NF}')
 cp arc/*.tar* arc/*.gz arc/*.zip "$M/"
 ls "$M"
-hdiutil detach "$DEV" -quiet
+# macOS may still be looking at a volume it has just been given.
+for attempt in 1 2 3 4 5; do
+    hdiutil detach "$DEV" -quiet && trap - EXIT && break
+    [ "$attempt" -lt 5 ]
+    sleep 3
+done
 hdiutil convert arctest.dmg -format UDTO -o arctest -quiet && mv arctest.cdr arctest.img && rm -f arctest.dmg
 ls -la arctest.img

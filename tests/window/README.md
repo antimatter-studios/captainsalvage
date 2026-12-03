@@ -159,10 +159,10 @@ listed in the Rebuild tab, and every row is where it was. It needs `jigsaw.img`.
 
 ## Which tests to run, and when
 
-CI does not run the window tests (they need a built app and a screen), so nothing else catches a
-change that breaks them. A pull request that changes how a source opens, the start screen, the
-header or `harness.py` must say in its description which of these it ran and the pass count of
-each. **Before a release candidate is built, run all of them, one at a time, on that build:**
+CI runs the tests listed in `ci-tests.txt` on every pull request that changes code (see
+[In CI](#in-ci)). Nothing else catches a change that breaks the others, so a pull request that
+changes how a source opens, the start screen, the header or `harness.py` must say in its
+description which of the others it ran and the pass count of each. **Before a release candidate is built, run all of them, one at a time, on that build:**
 
 | Tests | Needs | Covers |
 |---|---|---|
@@ -182,6 +182,29 @@ A test that opens an image through `harness.open_image` or `scan_and_reopen` ope
 volume**: its first bytes are a recognised volume boot sector, so it opens its filesystem straight
 away, as a person opening a partition image does. `jigsaw.img` is such an image. The harness stops,
 saying why, if an image opens as a whole disk instead; whole disks are driven by `open_door_test.py`.
+
+## In CI
+
+The job "app and coverage on macOS" in `.github/workflows/ci.yml` runs the tests in `ci-tests.txt` on
+GitHub's macOS runner, after its other checks, with `scripts/run-window-tests.py`. It is the only job that
+asks for a Mac, and it builds nothing extra for them:
+
+- The app is the job's own test-hooks build (`scripts/build-test-app.sh --debug`), an unoptimised one. A
+  release candidate is still tested with the optimised build.
+- `emptyfiles.img` and `ntfs.img` are written by the engine's tests as the coverage step runs them.
+  `arctest.img` is made by its script, with `hdiutil`.
+
+The runner prints each test's pass count, gives each test 10 minutes, and fails if one failed. A test's
+own exit status is not enough: it is 0 when checks failed. When a test fails, its output, the app's
+output and pictures of the window and the screen are kept for 7 days as `window-test-failures`.
+
+To add a test, add its line to `ci-tests.txt`. If it needs another image, set that image's variable
+on the coverage step, or run its script before the tests. A test is fit for CI when it needs:
+
+- no system permission: the harness works the window from inside the app, so it needs neither
+  Accessibility nor Screen Recording, and nobody can answer a system question there;
+- no real disk and no Linux test VM (a hosted Mac cannot run one);
+- at most `hdiutil`, on an image it made.
 
 ## The images
 
