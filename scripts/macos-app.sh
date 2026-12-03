@@ -87,7 +87,7 @@ do_verify() {
         exe="$app/Contents/MacOS/$(/usr/bin/env python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$app/Contents/Info.plist")"
         [[ -f "$exe" ]] || die "no executable in $app"
         rcodesign verify "$exe" 2>&1 | grep -v -i -E 'empty CMS|CMS error|problems reported during verification' || true
-        rcodesign print-signature-info "$exe" | grep -q -i 'code_directory' || die "no code signature on $exe"
+        rcodesign print-signature-info "$exe" | grep -i 'code_directory' >/dev/null || die "no code signature on $exe"
         [[ -f "$app/Contents/_CodeSignature/CodeResources" ]] || die "no resource seal in $app"
     fi
     printf 'Verified %s\n' "$app"

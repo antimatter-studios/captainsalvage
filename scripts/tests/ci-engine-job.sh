@@ -22,8 +22,8 @@ while read -r command; do
     [ "$(grep -cxF "        run: $command" <<<"$job")" -eq 1 ] || fail "not run exactly once: $command"
     # A step after the first runs whatever happened to the ones before it.
     if [ "$first" -eq 0 ]; then
-        grep -B1 -xF "        run: $command" <<<"$job" | grep -qxF \
-            "        if: \${{ !cancelled() && steps.ready.outcome == 'success' }}" || fail "can be skipped: $command"
+        grep -B1 -xF "        run: $command" <<<"$job" | grep -xF \
+            "        if: \${{ !cancelled() && steps.ready.outcome == 'success' }}" >/dev/null || fail "can be skipped: $command"
     fi
     first=0
 done <<'COMMANDS'
@@ -36,8 +36,8 @@ eatmydata cargo test -p captainsalvage --locked --features test-hooks --lib -- -
 COMMANDS
 while read -r command; do
     [ "$(grep -cxF "        run: $command" <<<"$job")" -eq 1 ] || fail "not run exactly once: $command"
-    grep -B1 -xF "        run: $command" <<<"$job" | grep -qxF \
-        "        if: \${{ !cancelled() && steps.rust.outcome == 'success' }}" || fail "can be skipped: $command"
+    grep -B1 -xF "        run: $command" <<<"$job" | grep -xF \
+        "        if: \${{ !cancelled() && steps.rust.outcome == 'success' }}" >/dev/null || fail "can be skipped: $command"
 done <<'COMMANDS'
 cargo fmt --all --check
 cargo clippy -p captainsalvage --all-targets --locked -- -D warnings

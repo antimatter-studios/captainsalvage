@@ -88,7 +88,7 @@ check "every queued pull request is listed" 3 "$(printf '%s\n' "$out" | grep -cE
 contains "with its position and state" "AWAITING_CHECKS" "$out"
 contains "and counted" "TOTAL — 3 queued pull requests across 2 project(s)" "$out"
 tsv="$("$BIN" "${THREE[@]}" --tsv)"
-check "--tsv has a header" "project	position	state	queued	pr	url	title" "$(printf '%s\n' "$tsv" | head -1)"
+check "--tsv has a header" "project	position	state	queued	pr	url	title" "$(head -n 1 <<<"$tsv")"
 check "and one row per queued pull request, in queue order" "559 561 403" \
     "$(printf '%s\n' "$tsv" | awk -F'\t' 'NR > 1 {print $5}' | tr '\n' ' ' | sed 's/ $//')"
 

@@ -95,8 +95,9 @@ git clone -q --depth 1 "file://$repo" "$sandbox/shallow"
 [ "$(tell "$sandbox/shallow" pull_request)" = code=true ] || fail "a checkout without its parents was judged"
 
 # The wiring. `job NAME` is that job's own lines, without comments.
+# Drain piped input so a match cannot fail the writer under pipefail.
 job() { awk -v j="  $1:" '/^  [a-z][a-z-]*:$/ { on = ($0 == j) } on' "$yml" | grep -v '^ *#'; }
-awk '/^  pull_request:/ { on = 1; next } /^  [a-z]/ || /^[a-z]/ { on = 0 } on' "$yml" | grep -q paths &&
+awk '/^  pull_request:/ { on = 1; next } /^  [a-z]/ || /^[a-z]/ { on = 0 } on' "$yml" | grep paths >/dev/null &&
     fail "pull_request filters paths, so CI does not report on every pull request"
 needs="$(job ci | sed -n 's/^    needs: \[\(.*\)\]$/\1/p' | tr -d ' ')"
 gate_needs="$(job ci-gate | sed -n 's/^    needs: \[\(.*\)\]$/\1/p' | tr -d ' ')"
@@ -105,15 +106,15 @@ for name in $jobs changes; do
     case ",$gate_needs," in *",$name,"*) ;; *) fail "ci-gate does not wait for $name" ;; esac
 done
 for name in $jobs; do
-    job ci | grep -qF "'$name=\${{ needs.$name.result }}'" || fail "ci does not judge $name"
-    job "$name" | grep -qx "    needs: $name-gate" || fail "$name does not wait for its gate alone"
-    job "$name" | grep -q '^    if:' && fail "$name has a condition of its own"
-    job "$name-gate" | grep -qx '    needs: changes' || fail "$name-gate does not wait for changes"
-    job "$name-gate" | grep -qxF "    if: needs.changes.outputs.code != 'false'" || fail "$name-gate does not ask changes"
+    job ci | grep -F "'$name=\${{ needs.$name.result }}'" >/dev/null || fail "ci does not judge $name"
+    job "$name" | grep -x "    needs: $name-gate" >/dev/null || fail "$name does not wait for its gate alone"
+    job "$name" | grep '^    if:' >/dev/null && fail "$name has a condition of its own"
+    job "$name-gate" | grep -x '    needs: changes' >/dev/null || fail "$name-gate does not wait for changes"
+    job "$name-gate" | grep -xF "    if: needs.changes.outputs.code != 'false'" >/dev/null || fail "$name-gate does not ask changes"
 done
-for name in ci ci-gate; do job "$name" | grep -qx '    if: always()' || fail "$name does not always run"; done
-job ci | grep -qF "CHANGES: \${{ needs.changes.result }}" || fail "ci does not judge changes"
-job ci | grep -qF "CODE: \${{ needs.changes.outputs.code }}" || fail "ci is not told what changes said"
+for name in ci ci-gate; do job "$name" | grep -x '    if: always()' >/dev/null || fail "$name does not always run"; done
+job ci | grep -F "CHANGES: \${{ needs.changes.result }}" >/dev/null || fail "ci does not judge changes"
+job ci | grep -F "CODE: \${{ needs.changes.outputs.code }}" >/dev/null || fail "ci is not told what changes said"
 
 [ "$fails" = 0 ] || exit 1
 echo "ci-verdict: all checks passed"
