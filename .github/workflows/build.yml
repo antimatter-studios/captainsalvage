@@ -12,7 +12,7 @@ on:
     tags:
       - "v*.*.*-rc[1-9]*"
   pull_request:
-    types: [opened, reopened, synchronize, labeled]
+    types: [opened, reopened, synchronize, labeled, ready_for_review]
 
 permissions:
   contents: read
@@ -24,10 +24,11 @@ jobs:
   # Adding some other label must not build again, so `labeled` counts only for `build` itself.
   build-gate:
     if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (
       github.event_name == 'push' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       contains(github.event.pull_request.labels.*.name, 'build') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'build'))
+      (github.event.action != 'labeled' || github.event.label.name == 'build')))
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -40,10 +41,11 @@ jobs:
     name: build and upload
     needs: build-gate
     if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (
       github.event_name == 'push' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       contains(github.event.pull_request.labels.*.name, 'build') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'build'))
+      (github.event.action != 'labeled' || github.event.label.name == 'build')))
     runs-on: ${{ needs.build-gate.outputs.runner }}
     # Here and not on the workflow: a run whose jobs are skipped must not cancel a build in progress.
     concurrency:

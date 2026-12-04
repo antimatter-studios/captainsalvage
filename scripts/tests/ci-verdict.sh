@@ -112,7 +112,13 @@ for name in $jobs; do
     job "$name-gate" | grep -x '    needs: changes' >/dev/null || fail "$name-gate does not wait for changes"
     job "$name-gate" | grep -xF "    if: needs.changes.outputs.code != 'false'" >/dev/null || fail "$name-gate does not ask changes"
 done
-for name in ci ci-gate; do job "$name" | grep -x '    if: always()' >/dev/null || fail "$name does not always run"; done
+# ci and ci-gate run whatever the jobs before them did. The one condition allowed beside always() is the
+# draft guard (owner, 2026-12-04): it is false only for a draft pull request, so it skips the whole run,
+# never one leg of a ready one.
+draft_guard="(github.event_name != 'pull_request' || !github.event.pull_request.draft)"
+for name in ci ci-gate; do
+    job "$name" | grep -xF -e '    if: always()' -e "    if: $draft_guard && always()" >/dev/null || fail "$name does not always run"
+done
 job ci | grep -F "CHANGES: \${{ needs.changes.result }}" >/dev/null || fail "ci does not judge changes"
 job ci | grep -F "CODE: \${{ needs.changes.outputs.code }}" >/dev/null || fail "ci is not told what changes said"
 
