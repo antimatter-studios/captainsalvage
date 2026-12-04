@@ -79,6 +79,16 @@ while IFS= read -r f; do
 done < <(find "$DIR" -maxdepth 1 -type f -name '*.md' ! -name README.md | LC_ALL=C sort)
 [ "${#fragments[@]}" -gt 0 ] || die "changelog.d/ has no fragments: a release with nothing to say is not a release"
 
+# Every tracked fragment must be one git will delete. A fragment with changes git would not remove is
+# found here, before anything is written, rather than after CHANGELOG.md has been and some deletions staged.
+tracked=()
+for f in "${fragments[@]}"; do
+    git -C "$ROOT" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && tracked+=("$f")
+done
+if [ "${#tracked[@]}" -gt 0 ] && ! git -C "$ROOT" rm -n --quiet -- "${tracked[@]}" >/dev/null; then
+    die "git would not delete a fragment (above): commit or undo its changes first; nothing was changed"
+fi
+
 has_section=false
 if awk -v v="$version" '
     /^##[[:space:]]/ {

@@ -760,7 +760,7 @@ class Prepare(Project):
 
     def test_the_section_ends_with_the_thanks_to_outside_contributors(self):
         gh = self.credited((20, "christhomas"), (18, "helper"))
-        gh.put(f"{PULLS}/20", {"user": {"login": "christhomas"}, "body": "Continues #18 by @helper."})
+        gh.put(f"{PULLS}/20", {"user": {"login": "christhomas"}, "body": "Continues #18 by @helper.", "commits": 1})
         self.tag_release()
         self.fragment("fix-it.md", "### Fixed\n\n- **It works.** Now.\n")
         self.commit("fix: it works (#20)")
@@ -874,6 +874,42 @@ class Prepare(Project):
         section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
         self.assertIn("- **By hand.** Kept.", section)
         self.assertIn("- A check ([#13]", section)
+
+    def test_a_fragment_git_would_not_delete_stops_the_gathering_before_it_writes(self):
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.fragment("a-first.md", "### Fixed\n\n- **First.** One.\n")
+        self.fragment("z-dirty.md", "### Fixed\n\n- **Dirty.** Two.\n")
+        self.commit("start the release")
+        self.tag_release()
+        self.fragment("z-dirty.md", "### Fixed\n\n- **Dirty.** Edited, not committed.\n")
+        changelog = release.CHANGELOG.read_text()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertTrue((self.root / "changelog.d/a-first.md").exists())
+        self.assertEqual(self.git("status", "--porcelain", "--", "changelog.d"), "M changelog.d/z-dirty.md")
+        self.assertEqual((self.root / "changelog.d/z-dirty.md").read_text(), "### Fixed\n\n- **Dirty.** Edited, not committed.\n")
+
+    def test_a_section_with_a_tab_in_its_heading_is_printed(self):
+        release.CHANGELOG.write_text(self.APPENDING.replace("## [0.4.0]", "##\t[0.4.0]"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            release.command_section(argparse.Namespace(version="v0.4.0"))
+        self.assertIn("- **One.** First.", out.getvalue())
+        self.assertNotIn("Old.", out.getvalue())
+
+    def test_an_unpaired_thanks_marker_is_refused_before_anything_changes(self):
+        self.credited((13, "helper"))
+        changelog = self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                           "### Fixed\n\n- **Two.** Second.\n\n" + release.THANKS_START +
+                                           "\n### Maintenance\n\n- **Kept.** By hand.\n")
+        release.CHANGELOG.write_text(changelog)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertEqual(sorted(path.name for path in (self.root / "changelog.d").iterdir()), ["README.md"])
 
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
@@ -1038,7 +1074,7 @@ class FakeGitHub:
         Path(f"{self.file(path)}.fail").write_text("")
 
     def pull(self, number, author, body="", commits=(("christhomas", "c@example.com", "work"),)):
-        self.put(f"{PULLS}/{number}", {"user": {"login": author}, "body": body,
+        self.put(f"{PULLS}/{number}", {"user": {"login": author}, "body": body, "commits": len(commits),
                                        "base": {"sha": f"b{number}"}, "head": {"sha": f"h{number}"}})
         self.put(f"{PULLS}/{number}/commits", [
             {"author": {"login": login} if login else None, "commit": {"author": {"email": email}, "message": message}}
@@ -1179,6 +1215,20 @@ class Thanks(unittest.TestCase):
             self.gh.put(compare, answer)
             with self.assertRaises(SystemExit, msg=name):
                 self.quiet([("feat: a long one (#25)", "")])
+
+    def test_a_list_shorter_than_the_reported_count_stops_the_release(self):
+        self.gh.pull(27, "christhomas")
+        work = {"sha": "c", "author": {"login": "christhomas"}, "commit": {"author": {"email": "c@example.com"}, "message": "w"}}
+        self.gh.put(f"{PULLS}/27", {"user": {"login": "christhomas"}, "body": "", "commits": 251,
+                                    "base": {"sha": "b27"}, "head": {"sha": "c250"}})
+        self.gh.put(f"{PULLS}/27/commits", [dict(work, sha=f"c{n}") for n in range(249)])
+        with self.assertRaises(SystemExit):
+            self.quiet([("feat: changing (#27)", "")])
+
+    def test_a_takeover_phrase_may_break_between_its_words(self):
+        self.gh.pull(28, "christhomas", "This one takes\n  over #11, and carries\ton #9.")
+        text, _ = self.quiet([("feat: phrases (#28)", "")])
+        self.assertIn("- @outsider1: #28 (continuing #11, #9)\n", text)
 
     def test_skip_leaves_the_thanks_out_without_asking(self):
         os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
