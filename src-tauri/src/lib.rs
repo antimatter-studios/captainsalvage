@@ -1,12 +1,43 @@
 //! The desktop shell: exposes the engine to the window and starts the MCP server.
 
 mod app_tools;
+#[cfg(target_os = "macos")]
 mod awake;
+#[cfg(target_os = "macos")]
 mod capture;
 mod chat;
+#[cfg(target_os = "macos")]
 mod file_provider;
 mod finder;
 mod preview;
+
+// App Nap, the WebKit window capture and the Finder locations are macOS's, and the objc2 crates
+// they use build only for Apple targets. Elsewhere these stand in, so the shell still builds and
+// its tests and lints run on Linux.
+#[cfg(not(target_os = "macos"))]
+mod awake {
+    /// No App Nap to hold off outside macOS.
+    pub fn keep_awake_while_open() {}
+}
+
+#[cfg(not(target_os = "macos"))]
+mod capture {
+    pub fn capture_window(_app: &tauri::AppHandle) -> anyhow::Result<Vec<u8>> {
+        anyhow::bail!("Capturing the app window works only on macOS.")
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod file_provider {
+    /// Finder locations exist only on macOS, so Finder is never offered.
+    pub fn available() -> bool {
+        false
+    }
+
+    pub fn run(_command: &str, _request: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
+        anyhow::bail!("Finder locations work only on macOS.")
+    }
+}
 
 use captainsalvage::engine::{Engine, AUTHOR_USER};
 use captainsalvage::mcp::{self, McpInfo};
