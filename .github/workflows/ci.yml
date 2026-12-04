@@ -159,11 +159,13 @@ jobs:
       # run. No test can see whether a save reached the disk. tests/no_sync does the same inside the test programs.
       - name: install ffmpeg, so the tests that need it run instead of being skipped
         # dpkg forces every file it unpacks to the disk, for a machine that must survive a power cut. This one is thrown
-        # away after the job, and that took 30 minutes.
+        # away after the job, and that took 30 minutes. --force-unsafe-io leaves out only the unpacked files: dpkg still
+        # waits for the disk about 14 times for each of ffmpeg's 168 packages, so eatmydata comes first and runs the rest.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
-            -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg eatmydata
+          sudo apt-get install -y --no-install-recommends eatmydata
+          sudo eatmydata apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io \
+            -o Dpkg::Options::=--path-exclude='/usr/share/man/*' -o Dpkg::Options::=--path-exclude='/usr/share/doc/*' ffmpeg
       - name: ready to test
         id: ready
         run: cargo --version
