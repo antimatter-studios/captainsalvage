@@ -1350,6 +1350,21 @@ write method and `FileSource` opens its path with `File::open`. Every adapter ta
 `open_writable`, `rust-fs-fat`'s formatter and writer) are used only by tests that build disposable
 images. No path in the app repairs, formats, discards or replays a journal onto a source.
 
+The first feature that writes a file through a driver onto an image the person keeps (a Disk
+Rebuild written out to a new image, say, or a recovered file saved into a filesystem image) follows
+one rule, and is reviewed against it
+([#490](https://github.com/antimatter-studios/captainsalvage/issues/490)):
+
+- When it replaces a file that already exists, it passes `--atomic` to `fs.<fs> write` (or uses the
+  library's atomic replace), so a crash leaves the old file or the new one, never a mix.
+- Exit 3 from `--atomic` means this filesystem cannot replace the file safely (NTFS, exFAT, and a
+  file with several names refuse). The feature tells the person why and changes nothing. It never
+  falls back to a plain in-place `write` without saying so.
+- Writing a new file, or a range with `write --at`, does not need `--atomic`. A crash during `--at`
+  can leave that range half written.
+- Its tests show the refusal on NTFS and exFAT with the destination image byte for byte unchanged,
+  and `--atomic` passed on ext4, XFS, Btrfs and bcachefs.
+
 | Layer | FAT12/16/32 (`rust-fs-fat`) | exFAT (`rust-fs-exfat`) | NTFS (`rust-fs-ntfs`) |
 |---|---|---|---|
 | VolumeAPI: raw bounded reads | The app reads raw bytes itself through `BlockSource`. The driver's `RawVolume` is not used. | The driver has no raw-read layer, so the app reads through `BlockSource` and finds structures in a volume the driver cannot open. | `RawVolume` reads bytes and records with no valid boot sector (`filesystem/ntfs.rs`, the `ntfs-record` and `ntfs-stream` commands). |
