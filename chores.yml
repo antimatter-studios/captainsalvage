@@ -22,7 +22,7 @@ vars:
   LINUX_HARNESS_REF: v0.11.2
   FS_CORE_REF: v0.4.2
   # The Windows guest's harness, a sibling that only `windows:up` and the Windows oracle use.
-  WINDOWS_HARNESS_REF: v4.6.0
+  WINDOWS_HARNESS_REF: v4.7.0
 
 # The harness's own tasks, as `chore linux:<task>` (linux:up, linux:run, linux:down ...).
 # Optional, because `chore siblings` is what checks the harness out.
