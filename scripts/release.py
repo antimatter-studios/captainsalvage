@@ -12,6 +12,7 @@ whose subject is the pull request's title, ending in (#number).
     scripts/release.py notes-check [--strict]          flag retired words in the notes a release will say
     scripts/release.py contents [VERSION]              print the next version and what is in it
     scripts/release.py maintenance [REF]               print the entries for pull requests that write no fragment
+    scripts/release.py thanks [REF]                    print the thanks to outside contributors `prepare` would write
     scripts/release.py section VERSION                 print a version's CHANGELOG.md section
     scripts/release.py check v0.2.0                    fail unless a tag matches the files
     scripts/release.py next-rc                         print the next release candidate, such as 0.4.0-rc1
@@ -32,6 +33,14 @@ only the owner makes: name it. A release is a tag and its notes, and has no bina
 A pull request that is not a feature or a fix has no fragment, so `prepare` lists it itself, from
 git, under "Documentation" (docs) or "Maintenance" (test, chore, ci, refactor, anything else) in the
 release's section. A release of only such changes is therefore never empty.
+
+When people outside the project worked on the pull requests in a release, `prepare` thanks them in
+a fragment of its own, `thanks.md`, under "Thanks to outside contributors": each person with the pull
+requests they worked on. A person is outside when they are not a member of the organisation and are
+not a bot, and they opened one of the release's pull requests, wrote one of its commits, appear in a
+Co-authored-by trailer on it, or opened a pull request it says it continues ("Continues #340"). It asks
+GitHub through `gh`, and refuses, before it changes anything, when it cannot; CHANGELOG_CONTRIBUTORS=skip
+leaves the thanks out on purpose. `scripts/release.py thanks [REF]` prints what it would write.
 
 A release candidate, 0.4.0-rc1, is a release's content under a version that has not been
 released. The release pull request keeps VERSION at 0.4.0, and the candidate's tag points at a
@@ -98,6 +107,15 @@ SECTION_FOR_TYPE = {"feat": "Added", "fix": "Fixed", "docs": "Documentation"}
 # The sections of pull requests that write no fragment: `prepare` writes their entries from git.
 SECTIONS_WITHOUT_FRAGMENTS = ("Documentation", "Maintenance")
 MAINTENANCE_FRAGMENT = "maintenance.md"
+THANKS_FRAGMENT = "thanks.md"
+THANKS_HEADING = "Thanks to outside contributors"
+ORG = REPO.split("/")[0]
+CO_AUTHOR = re.compile(r"^\s*co-authored-by:.*<([^>]+)>", re.IGNORECASE | re.MULTILINE)
+NOREPLY = re.compile(r"^(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com$", re.IGNORECASE)
+CONTINUES = re.compile(
+    r"\b(?:continues|continuing|takes over|took over|supersedes|carries on|rebased from)\s+(?:pull request\s+)?#(\d+)",
+    re.IGNORECASE,
+)
 SUBJECT = re.compile(r"^(?:(?P<type>[a-z]+)(?P<scope>\([^)]*\))?(?P<breaking>!)?:\s*)?(?P<title>.+?)\s*\(#(?P<number>\d+)\)$")
 LEVEL_MAJOR = 3
 LEVEL_MINOR = 2
@@ -291,6 +309,113 @@ def maintenance_fragment(subjects, repo=REPO):
     return render_notes(pulls, repo) if pulls else ""
 
 
+def gh_api(path):
+    """One GitHub API path through gh, every page of it. A list's pages are joined into one list. None
+    when GitHub has no such thing (a number that is an issue, not a pull request)."""
+    done = subprocess.run(["gh", "api", "--paginate", path], capture_output=True, text=True)
+    if done.returncode != 0 and "HTTP 404" in done.stderr:
+        return None
+    if done.returncode != 0:
+        raise SystemExit(f"Could not ask GitHub for {path}: {done.stderr.strip()}\n"
+                         "CHANGELOG_CONTRIBUTORS=skip leaves the thanks to outside contributors out.")
+    decoder, text, at, pages = json.JSONDecoder(), done.stdout.strip(), 0, []
+    while at < len(text):
+        page, at = decoder.raw_decode(text, at)
+        pages.append(page)
+        while at < len(text) and text[at].isspace():
+            at += 1
+    if not pages:
+        raise SystemExit(f"GitHub said nothing for {path}.")
+    if len(pages) == 1:
+        return pages[0]
+    return [item for page in pages for item in page]
+
+
+def outside_contributors(commits, api=None, org=ORG, repo=REPO, inside=()):
+    """Who outside the organisation worked on these squash commits' pull requests, as
+    [(login, [(number, continued_number_or_None), ...])], in order of first pull request. `commits` are
+    (subject, body) pairs. Members, bots and noreply@ tool addresses are left out, and so is a
+    Co-authored-by address no login is known for, with a warning: membership cannot be told from a
+    name."""
+    trailers = {}
+    for subject, body in commits:
+        pull = parse_subject(subject)
+        if pull:
+            trailers.setdefault(pull["number"], []).extend(CO_AUTHOR.findall(body))
+    if not trailers:
+        return []
+    api = api or gh_api
+    members = {member["login"].lower() for member in api(f"orgs/{org}/members") or []}
+    members |= {login.lower() for login in inside}
+    found, continued, logins_by_email = {}, {}, {}
+    for number in sorted(trailers):
+        pull = api(f"repos/{repo}/pulls/{number}")
+        if pull is None:
+            print(f"#{number} is not a pull request; nobody is thanked for it", file=sys.stderr)
+            continue
+        pull_commits = api(f"repos/{repo}/pulls/{number}/commits") or []
+        names = [pull["user"]["login"], *trailers[number]]
+        for commit in pull_commits:
+            if commit.get("author") and commit["author"].get("login"):
+                names.append(commit["author"]["login"])
+                logins_by_email[commit["commit"]["author"]["email"].lower()] = commit["author"]["login"]
+            names.extend(CO_AUTHOR.findall(commit["commit"]["message"]))
+        match = CONTINUES.search(pull.get("body") or "")
+        earlier = api(f"repos/{repo}/pulls/{match[1]}") if match and int(match[1]) != number else None
+        if earlier:    # "continues #451" may name an issue, which credits no one
+            continued[number] = int(match[1])
+            names.append(earlier["user"]["login"])
+        found[number] = names
+    credit = {}
+    for number, names in found.items():
+        for name in names:
+            login = name
+            if "@" in name:
+                noreply = NOREPLY.match(name)
+                if noreply:
+                    login = noreply[1]
+                elif name.lower() in logins_by_email:
+                    login = logins_by_email[name.lower()]
+                elif name.lower().startswith(("noreply@", "no-reply@")):
+                    continue
+                else:
+                    print(f"#{number}: a Co-authored-by of <{name}> has no GitHub login; not credited", file=sys.stderr)
+                    continue
+            if login.endswith("[bot]") or login.lower() in members:
+                continue
+            pulls = credit.setdefault(login, [])
+            if all(existing != number for existing, _ in pulls):
+                pulls.append((number, continued.get(number)))
+    return list(credit.items())
+
+
+def thanks_fragment(contributors):
+    """The `### Thanks to outside contributors` fragment, or empty when there is no one to thank."""
+    if not contributors:
+        return ""
+    lines = [f"### {THANKS_HEADING}", "",
+             "Thank you to the people outside the project for their work on these pull requests:", ""]
+    for login, pulls in contributors:
+        work = ", ".join(f"#{n}" + (f" (continuing #{was})" if was else "") for n, was in pulls)
+        lines.append(f"- @{login}: {work}")
+    return "\n".join(lines) + "\n"
+
+
+def commits_since(tag, ref="HEAD"):
+    """The squash commits since a tag, as (subject, body)."""
+    span = f"{tag}..{ref}" if tag else ref
+    # Not through git(): Python counts these separators as whitespace, and git() strips it.
+    text = subprocess.run(["git", "log", "--first-parent", "--format=%x1e%s%x1f%b", span],
+                          cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return [tuple(record.split("\x1f", 1)) for record in text.split("\x1e") if "\x1f" in record]
+
+
+def release_thanks(tag, ref="HEAD"):
+    if os.environ.get("CHANGELOG_CONTRIBUTORS") == "skip":
+        return ""
+    return thanks_fragment(outside_contributors(commits_since(tag, ref)))
+
+
 def next_version(manifest, latest_tag, subjects):
     """The version these commits make, and whether that means a new release."""
     if not latest_tag:
@@ -427,6 +552,15 @@ def command_maintenance(args):
     print(maintenance_fragment(version_at(args.ref)[2]), end="")
 
 
+def command_thanks(args):
+    """Prints the thanks `prepare` would write, going by what is committed at a ref since its last release."""
+    done = subprocess.run(
+        ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "--exclude", NOT_A_RELEASE, args.ref],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    print(release_thanks(done.stdout.strip() if done.returncode == 0 else None, args.ref), end="")
+
+
 def command_section(args):
     version = args.version.removeprefix("v")
     for heading, body in read_sections():
@@ -509,13 +643,19 @@ def command_prepare(args):
     # The pull requests that write no fragment are listed from git, in a fragment of their own that
     # the gathering takes with the rest and deletes.
     extra = maintenance_fragment(subjects_since(latest_tag()))
-    path = ROOT / FRAGMENTS / MAINTENANCE_FRAGMENT
-    if extra:
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(extra)
+    # The people outside the project who worked on the release, asked of GitHub before anything changes.
+    thanks = release_thanks(latest_tag())
+    written = []
+    for name, text in ((MAINTENANCE_FRAGMENT, extra), (THANKS_FRAGMENT, thanks)):
+        if text:
+            path = ROOT / FRAGMENTS / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+            written.append(path)
     done = subprocess.run(gather, cwd=ROOT)
     if done.returncode != 0:
-        path.unlink(missing_ok=True)
+        for path in written:
+            path.unlink(missing_ok=True)
         raise SystemExit(done.returncode)
     write_readme()
     write_versions(version)
@@ -753,6 +893,9 @@ def main():
     maintenance = commands.add_parser("maintenance")
     maintenance.add_argument("ref", nargs="?", default="origin/main")
     maintenance.set_defaults(run=command_maintenance)
+    thanks = commands.add_parser("thanks")
+    thanks.add_argument("ref", nargs="?", default="HEAD")
+    thanks.set_defaults(run=command_thanks)
     section = commands.add_parser("section")
     section.add_argument("version")
     section.set_defaults(run=command_section)

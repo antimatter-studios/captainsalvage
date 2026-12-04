@@ -113,7 +113,8 @@ merged() {
 }
 
 run() {
-    PATH="$BIN:$PATH" scripts/create-release "$@" </dev/null >"$BASE/out" 2>"$BASE/err"
+    # The thanks to outside contributors ask GitHub, which is not here; test_release.py tests them.
+    CHANGELOG_CONTRIBUTORS=skip PATH="$BIN:$PATH" scripts/create-release "$@" </dev/null >"$BASE/out" 2>"$BASE/err"
     echo $?
 }
 said() { cat "$BASE/out" "$BASE/err" | grep -c -- "$1"; }

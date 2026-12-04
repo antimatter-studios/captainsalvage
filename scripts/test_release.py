@@ -677,6 +677,9 @@ class Prepare(Project):
 
     def setUp(self):
         Project.setUp(self)
+        # GitHub is not asked here: Thanks below gives `prepare` a stand-in for it.
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.addCleanup(os.environ.pop, "CHANGELOG_CONTRIBUTORS", None)
         scripts = self.root / "scripts"
         scripts.mkdir()
         for name in ("changelog-gather.sh", "changelog-check.sh"):
@@ -745,6 +748,30 @@ class Prepare(Project):
         self.assertEqual(release.current_version()[:2], ("0.4.0", False))
         self.assertEqual(release.maintenance_fragment(release.subjects_since("v0.4.0")), "")
         self.assertIn("Nothing to release", self.refused(release.command_prepare, argparse.Namespace(version=None, append=False)))
+
+    def test_the_section_ends_with_the_thanks_to_outside_contributors(self):
+        os.environ.pop("CHANGELOG_CONTRIBUTORS", None)
+        api = {
+            "orgs/antimatter-studios/members": [{"login": "christhomas"}],
+            "repos/antimatter-studios/captainsalvage/pulls/20": {"user": {"login": "christhomas"},
+                                                                 "body": "Continues #18 by @helper."},
+            "repos/antimatter-studios/captainsalvage/pulls/20/commits": [
+                {"author": {"login": "helper"}, "commit": {"author": {"email": "h@example.com"}, "message": "fix"}}],
+            "repos/antimatter-studios/captainsalvage/pulls/18": {"user": {"login": "helper"}, "body": ""},
+        }
+        original = release.gh_api
+        release.gh_api = lambda path: api[path]
+        self.addCleanup(setattr, release, "gh_api", original)
+        self.tag_release()
+        self.fragment("fix-it.md", "### Fixed\n\n- **It works.** Now.\n")
+        self.commit("fix: it works (#20)")
+        self.prepare("0.4.1")
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("### Fixed\n\n- **It works.** Now.", section)
+        self.assertIn("### Thanks to outside contributors\n\n", section)
+        self.assertIn("- @helper: #20 (continuing #18)", section)
+        self.assertLess(section.index("### Fixed"), section.index("### Thanks"))
+        self.assertEqual(sorted(path.name for path in (self.root / "changelog.d").iterdir()), ["README.md"])
 
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
@@ -862,6 +889,108 @@ class Prepare(Project):
         self.prepare(append=True)
         self.assertIn("**Three.**", self.section("0.4.0"))
         self.assertEqual(release.source_version(), "0.4.0")
+
+
+
+
+class Thanks(unittest.TestCase):
+    """Outside contributors are thanked with the pull requests they worked on; members and bots are not."""
+
+    API = {
+        "orgs/antimatter-studios/members": [{"login": "christhomas"}, {"login": "Member2"}],
+    }
+
+    @classmethod
+    def pull(cls, number, author, body="", commits=(("christhomas", "c@example.com", "work"),)):
+        repo = "repos/antimatter-studios/captainsalvage/pulls"
+        cls.API[f"{repo}/{number}"] = {"user": {"login": author}, "body": body}
+        cls.API[f"{repo}/{number}/commits"] = [
+            {"author": {"login": login} if login else None, "commit": {"author": {"email": email}, "message": message}}
+            for login, email, message in commits
+        ]
+
+    def api(self, path):
+        self.asked.append(path)
+        if path.endswith("/451"):
+            return None    # GitHub's 404: an issue, not a pull request
+        if path not in self.API:
+            raise SystemExit(f"Could not ask GitHub for {path}")
+        return self.API[path]
+
+    def setUp(self):
+        self.asked = []
+        self.pull(10, "christhomas")
+        self.pull(11, "outsider1", commits=(("outsider1", "o1@example.com", "theirs"),))
+        self.pull(12, "christhomas")
+        self.pull(13, "christhomas", "Continues #9 by @outsider3, rebased onto main.",
+                  (("outsider3", "o3@example.com", "carried over"),))
+        self.pull(9, "outsider3")
+        self.pull(14, "dependabot[bot]", commits=(("dependabot[bot]", "bot@example.com", "bump"),))
+        self.pull(15, "christhomas")
+        self.pull(16, "christhomas", commits=(("christhomas", "c@example.com", "work\n\nCo-authored-by: Five <o5@example.com>"),))
+        self.pull(17, "outsider5", commits=(("outsider5", "o5@example.com", "theirs"),))
+
+    def thanks(self, commits):
+        return release.thanks_fragment(release.outside_contributors(commits, api=self.api))
+
+    def test_authors_co_authors_and_a_takeovers_original_author_are_thanked(self):
+        commits = [
+            ("feat: inside (#10)", ""),
+            ("feat: from outside (#11)", ""),
+            ("fix: helped (#12)", "Co-authored-by: Two <123+Outsider2@users.noreply.github.com>"),
+            ("perf: carried over (#13)", ""),
+            ("chore: bump (#14)", ""),
+            ("fix: with a member (#15)", "Co-authored-by: M <7+member2@users.noreply.github.com>\n"
+                                         "Co-authored-by: A Tool <noreply@example.com>"),
+            ("feat: in a commit (#16)", ""),
+            ("feat: their own (#17)", ""),
+        ]
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            text = self.thanks(commits)
+        self.assertEqual(text, textwrap.dedent("""\
+            ### Thanks to outside contributors
+
+            Thank you to the people outside the project for their work on these pull requests:
+
+            - @outsider1: #11
+            - @Outsider2: #12
+            - @outsider3: #13 (continuing #9)
+            - @outsider5: #16, #17
+            """))
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_members_and_bots_are_not_thanked(self):
+        text = self.thanks([("feat: inside (#10)", ""), ("chore: bump (#14)", ""),
+                            ("fix: m (#15)", "Co-authored-by: M <7+member2@users.noreply.github.com>")])
+        self.assertEqual(text, "")
+
+    def test_a_release_with_no_pull_request_asks_nothing(self):
+        self.assertEqual(self.thanks([("pushed straight to main", "")]), "")
+        self.assertEqual(self.asked, [])
+
+    def test_a_co_author_with_no_login_is_reported_and_not_credited(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            text = self.thanks([("fix: helped (#12)", "Co-authored-by: Someone <who@example.com>")])
+        self.assertEqual(text, "")
+        self.assertIn("who@example.com", stderr.getvalue())
+
+    def test_an_issue_is_not_a_pull_request_and_credits_no_one(self):
+        self.pull(21, "christhomas", "Part of #451. Continues #451's design.")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(self.thanks([("fix: a part (#21)", ""), ("fix: pushed for an issue (#451)", "")]), "")
+        self.assertIn("#451 is not a pull request", stderr.getvalue())
+
+    def test_github_not_answering_stops_the_release(self):
+        with self.assertRaises(SystemExit):
+            self.thanks([("feat: unknown (#99)", "")])
+
+    def test_skip_leaves_the_thanks_out_without_asking(self):
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.addCleanup(os.environ.pop, "CHANGELOG_CONTRIBUTORS", None)
+        self.assertEqual(release.release_thanks(None), "")
 
 
 if __name__ == "__main__":
