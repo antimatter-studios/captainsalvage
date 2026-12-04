@@ -7,8 +7,8 @@
 #
 # APP is a "Captain Salvage.app" directory; ARCHIVE is a .tar.gz holding one. With neither, the
 # newest build under target/macos-cross is used: arm64 on Apple Silicon, universal otherwise.
-# sign and verify run on macOS (codesign) or Linux (rcodesign). install runs on macOS only:
-# user installs to ~/Applications, system to /Applications (asks for sudo).
+# sign and verify run on macOS (codesign) or Linux (rcodesign, in the build container).
+# install runs on macOS only: user installs to ~/Applications, system to /Applications (asks for sudo).
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,13 +17,9 @@ app_name="Captain Salvage.app"
 die() { printf 'macos-app: %s\n' "$*" >&2; exit 1; }
 on_macos() { [[ "$(uname -s)" == Darwin ]]; }
 
-# On Linux, rcodesign comes from the cross toolchain (installed on first use, like the build does).
+# On Linux, rcodesign comes from the build container: the script starts itself there.
 linux_tools() {
-    command -v rcodesign >/dev/null && return
-    local toolchain
-    toolchain=$("$root/scripts/install-macos-cross.sh") || die "could not install the macOS cross toolchain"
-    export PATH="$toolchain/bin:$PATH"
-    command -v rcodesign >/dev/null || die "rcodesign is missing from $toolchain/bin"
+    command -v rcodesign >/dev/null || die "rcodesign is missing; run this through scripts/macos-container.sh"
 }
 
 default_source() {
@@ -131,6 +127,14 @@ do_install() {
 }
 
 command=${1:-}
+if ! on_macos && [[ "${CAPTAINSALVAGE_MACOS_CONTAINER:-}" != 1 && "$command" != install ]]; then
+    # An app or archive named by path is mounted into the container where it is.
+    if [[ -n "${2:-}" && -e "$2" ]]; then
+        MACOS_CROSS_MOUNTS="$(cd "$(dirname "$2")" && pwd)${MACOS_CROSS_MOUNTS:+:$MACOS_CROSS_MOUNTS}"
+        export MACOS_CROSS_MOUNTS
+    fi
+    exec "$root/scripts/macos-container.sh" run "$root/scripts/macos-app.sh" "$@"
+fi
 [[ -n "$command" ]] || die "usage: macos-app.sh sign|verify [APP|ARCHIVE] | install user|system [APP|ARCHIVE] [--open]"
 shift
 case "$command" in

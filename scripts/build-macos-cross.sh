@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Build a macOS app on Linux, or run a command with the commit hook's cross environment.
+#
+# It runs inside the build container (docker/macos-cross, through scripts/macos-container.sh), which
+# holds the pinned Rust, Zig, cargo-zigbuild, rcodesign and llvm-lipo, with the SDK mounted. Called
+# on the host, it starts itself there; the host needs only a container runtime and git.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+arguments=( "$@" )
 mode=${1:-arm64}
 case "$mode" in
     arm64|universal)
@@ -16,11 +21,18 @@ case "$mode" in
     *) echo "Usage: $0 [arm64|universal|exec command [args...]]" >&2; exit 2 ;;
 esac
 
-toolchain=$("$root/scripts/install-macos-cross.sh")
-export PATH="$toolchain/bin:$PATH"
-export CARGO_ZIGBUILD_ZIG_PATH="$toolchain/bin/zig"
-sdk=( "$toolchain"/MacOSX*.sdk )
-export SDKROOT="${sdk[0]}"
+if [[ "${CAPTAINSALVAGE_MACOS_CONTAINER:-}" != 1 ]]; then
+    # The agents that word a changelog fragment are the committer's own tools and stay on the host:
+    # write the fragment here, and the hook in the container finds it and leaves it alone.
+    if [[ "$mode" == exec && "${1:-}" == git && "${2:-}" == commit ]]; then
+        fragment_hook="$(git rev-parse --git-path hooks)/pre-commit.d/zz-changelog-fragment.sh"
+        if [[ -x "$fragment_hook" ]]; then
+            "$fragment_hook"
+        fi
+    fi
+    exec "$root/scripts/macos-container.sh" run "$root/scripts/build-macos-cross.sh" "${arguments[@]}"
+fi
+[[ -n "${SDKROOT:-}" && -d "$SDKROOT" ]] || { echo "No macOS SDK at SDKROOT." >&2; exit 1; }
 export MACOSX_DEPLOYMENT_TARGET=12.0
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 
@@ -39,13 +51,7 @@ if [[ "$mode" == exec ]]; then
 fi
 
 if [[ "$mode" == universal ]]; then
-    lipo=""
-    for candidate in llvm-lipo llvm-lipo-{22,21,20,19,18,17,16,15,14}; do
-        if lipo=$(command -v "$candidate"); then
-            break
-        fi
-    done
-    [[ -n "$lipo" ]] || { echo "Install LLVM's llvm-lipo for a universal build." >&2; exit 1; }
+    lipo=$(command -v llvm-lipo) || { echo "The build container has no llvm-lipo." >&2; exit 1; }
 fi
 
 # Both variants share the frontend and per-architecture Cargo output.
