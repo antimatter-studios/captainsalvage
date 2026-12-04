@@ -19,6 +19,7 @@ name: CI
 on:
   # Not filtered by path: a required check that never reports would hold the pull request for ever.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths-ignore: ["**.md", "media/**", "LICENSE"]
@@ -38,6 +39,7 @@ env:
 
 jobs:
   changes-gate:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -47,6 +49,7 @@ jobs:
         run: runner-gate pick linux-x64
 
   changes:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Whether anything but documentation changed. When it cannot tell, it says yes and everything runs.
     name: changes
     needs: changes-gate
@@ -422,6 +425,7 @@ jobs:
           bash scripts/test_create_release.sh
           bash scripts/test_tag_kind.sh
           python3 scripts/test_run_window_tests.py
+          python3 scripts/test_ci_draft_switch.py
       - name: the Finder extension type checks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
@@ -488,7 +492,7 @@ jobs:
 
   ci-gate:
     needs: [changes, window, engine-tests, app, oracle, macos-cross]
-    if: always()
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && always()
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -500,7 +504,7 @@ jobs:
   ci:
     name: CI
     needs: [changes, window, engine-tests, app, oracle, macos-cross, ci-gate]
-    if: always()
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && always()
     runs-on: ${{ needs.ci-gate.outputs.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
