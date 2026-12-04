@@ -962,6 +962,21 @@ class Prepare(Project):
         self.assertNotIn("[0.4.0]: https://example.com", readme)
         self.assertNotIn("[0.4.0]: https://example.com", dict(release.read_sections())["[0.3.0] — 2026-01-01"])
 
+    def test_an_approved_thanks_file_is_written_without_asking_github_again(self):
+        gh = self.credited((20, "someone-else"))
+        gh.fail("orgs/antimatter-studios/members")
+        approved = self.root.parent / "approved-thanks.md"
+        approved.write_text("### Thanks to outside contributors\n\nThank you:\n\n- @outside-helper: #20\n")
+        self.addCleanup(approved.unlink, True)
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.command_prepare(argparse.Namespace(version="0.5.0", append=False, thanks_file=str(approved)))
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- @outside-helper: #20", section)
+        self.assertNotIn("someone-else", section)
+
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
         self.tag_release()

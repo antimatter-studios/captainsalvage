@@ -354,6 +354,19 @@ stage_cut() {
         [ "$ALLOW_VOCABULARY" = "false" ]; then
         FAILURES+=("an entry uses a word the product has retired, outside Removed or a rename:"$'\n'"$(printf '%s\n' "$vocabulary" | sed 's/^/      /')"$'\n'"    Reword it in a pull request, or run this again with --allow-vocabulary if it is meant.")
     fi
+    # The thanks to outside contributors are asked of GitHub once, here, so the preview shows the very lines
+    # the release will carry, and `prepare` writes the block that was approved, not a second answer.
+    local thanks="" thanks_file=""
+    if [ "${CHANGELOG_CONTRIBUTORS:-}" != skip ]; then
+        SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/create-release.XXXXXX")"
+        thanks_file="$SCRATCH/thanks.md"
+        if "$PYTHON" scripts/release.py thanks origin/main >"$thanks_file" 2>"$SCRATCH/thanks.err"; then
+            thanks="$(cat "$thanks_file")"
+            [ -s "$SCRATCH/thanks.err" ] && sed 's/^/create-release: /' "$SCRATCH/thanks.err" >&2
+        else
+            FAILURES+=("the thanks to outside contributors could not be worked out from GitHub:"$'\n'"$(sed 's/^/      /' "$SCRATCH/thanks.err")"$'\n'"    Run it again, or set CHANGELOG_CONTRIBUTORS=skip to leave them out.")
+        fi
+    fi
     finish_preflight
 
     echo "Release $tag"
@@ -372,6 +385,10 @@ stage_cut() {
         printf '%s\n' "$maintenance" | sed 's/^/  /'
         echo
     fi
+    if [ -n "$thanks" ]; then
+        printf '%s\n' "$thanks" | sed 's/^/  /'
+        echo
+    fi
     if [ "$DRY_RUN" = "true" ]; then
         echo "Dry run: nothing has changed."
         exit 0
@@ -381,7 +398,7 @@ stage_cut() {
     local previous
     previous="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
     git switch --quiet -c "$branch" origin/main
-    if ! "$PYTHON" scripts/release.py prepare "$next"; then
+    if ! "$PYTHON" scripts/release.py prepare ${thanks_file:+--thanks-file "$thanks_file"} "$next"; then
         abandon_cut "$previous" "$branch"
         echo "create-release: preparing the release failed, so it is not made: $branch is deleted and this checkout is as it was." >&2
         exit 1

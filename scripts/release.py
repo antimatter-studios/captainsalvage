@@ -795,7 +795,10 @@ def command_prepare(args):
     # The people outside the project who worked on the release, asked of GitHub before anything changes.
     # Not a fragment: it is rendered whole for the release, after the gathering, so `--append` replaces
     # it instead of adding to it, and a fragment of that name is never touched.
-    thanks = release_thanks(latest_tag())
+    # A thanks file is the block create-release showed and the owner approved: it is written as it is, and
+    # GitHub is not asked again, so what goes out is what was approved.
+    thanks_file = getattr(args, "thanks_file", None)
+    thanks = Path(thanks_file).read_text() if thanks_file else release_thanks(latest_tag())
     # CHANGELOG.md is kept as bytes, so a failure puts back exactly what was there, line endings included,
     # and is written back with the line endings it had.
     kept_changelog = CHANGELOG.read_bytes() if CHANGELOG.exists() else None
@@ -1070,6 +1073,8 @@ def main():
     prepare.add_argument("version", nargs="?")
     prepare.add_argument("--append", action="store_true",
                          help="Add the remaining fragments to the version's existing section.")
+    prepare.add_argument("--thanks-file",
+                         help="Write this approved thanks block, as `thanks` printed it, instead of asking GitHub.")
     prepare.set_defaults(run=command_prepare)
     notes_check = commands.add_parser("notes-check")
     notes_check.add_argument("--version", help="The release whose changelog section is read. Default: VERSION's.")

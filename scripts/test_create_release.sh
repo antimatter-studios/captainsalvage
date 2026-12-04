@@ -486,5 +486,46 @@ git tag v0.9.0-rc1 main
 git push -q origin v0.9.0-rc1
 check "a candidate tag on main is not the last release" "$(run --dry-run >/dev/null; said 'Release v0.2.0')" 1
 
+# Outside contributors: the preview shows the thanks the release will carry, GitHub is asked once, and
+# the release says the lines that were approved. This gh answers the API from files and logs the rest.
+GHAPI="$BASE/ghapi"
+mkdir -p "$GHAPI/bin" "$GHAPI/api"
+cat >"$GHAPI/bin/gh" <<'GH'
+#!/usr/bin/env bash
+echo "$*" >>"$GH_LOG"
+[ "$1" = api ] || exit 0
+shift
+[ "$1" = --paginate ] && shift
+f="$FAKE_API/$(printf '%s' "${1%%\?*}" | tr / _).json"
+[ -f "$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+cat "$f"
+GH
+chmod +x "$GHAPI/bin/gh"
+printf '[{"login": "christhomas"}]' >"$GHAPI/api/orgs_antimatter-studios_members.json"
+printf '{"user": {"login": "outside-helper"}, "body": "", "commits": 1}' >"$GHAPI/api/repos_antimatter-studios_captainsalvage_pulls_2.json"
+printf '[{"author": {"login": "outside-helper"}, "commit": {"author": {"email": "h@example.com"}, "message": "x"}}]' \
+    >"$GHAPI/api/repos_antimatter-studios_captainsalvage_pulls_2_commits.json"
+thanked() {
+    FAKE_API="$GHAPI/api" PATH="$GHAPI/bin:$BIN:$PATH" scripts/create-release "$@" </dev/null >"$BASE/out" 2>"$BASE/err"
+    echo $?
+}
+start
+merged "feat: recover another file type (#2)" another-type
+check "a dry run with an outside contributor works" "$(thanked --dry-run)" 0
+check "the preview thanks them, with their pull request" "$(said '  - @outside-helper: #2')" 1
+check "the preview says it is a thanks" "$(said 'Thanks to outside contributors')" 1
+: >"$GH_LOG"
+check "the cut with an outside contributor works" "$(thanked --contents-approved)" 0
+check "GitHub is asked once, for the preview" "$(grep -c '^api --paginate orgs/antimatter-studios/members' "$GH_LOG")" 1
+check "the release says the approved thanks" "$(grep -c -- '- @outside-helper: #2' CHANGELOG.md)" 1
+check "the pull request carries them" "$(grep -c -- '- @outside-helper: #2' "$GH_LOG")" 1
+start
+merged "feat: recover another file type (#2)" another-type
+mv "$GHAPI/api/orgs_antimatter-studios_members.json" "$GHAPI/members.json"
+check "GitHub not answering stops the cut before it asks" "$(thanked --contents-approved)" 1
+check "it says the thanks could not be worked out" "$(said 'thanks to outside contributors could not')" 1
+check "nothing was cut" "$(git symbolic-ref --short HEAD)" main
+mv "$GHAPI/members.json" "$GHAPI/api/orgs_antimatter-studios_members.json"
+
 echo "create-release: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
