@@ -278,7 +278,7 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://github.com/antimatter-studios/chore/releases/download/v0.11.0/chore-0.11.0-linux-x86_64.tar.gz" \
             | sudo tar xz -C /usr/local/bin chore
           chore siblings
-      - uses: antimatter-studios/fs-linux-test-harness/.github/actions/install-virtiofsd@1f039848a897355295799c7628d4e580b36f3281 # v0.11.2
+      - uses: antimatter-studios/fs-linux-test-harness/.github/actions/install-virtiofsd@e33b5cc4739a261a8fd2d6914902aacee6b3b438 # v0.13.0
       - name: KVM, QEMU, virtiofsd and Vagrant
         id: vm-host
         run: ../fs-linux-test-harness/scripts/ci-setup-linux.sh
