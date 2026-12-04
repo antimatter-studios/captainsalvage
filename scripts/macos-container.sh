@@ -85,7 +85,7 @@ ensure_sdk() {
             [[ -f "$dir/.verified" ]] && exit 0
             echo "macos-container: fetching macOS SDK $sdk_version" >&2
             # Downloaded, checked and unpacked inside the container, so the host needs no curl or xz.
-            sdk_credentials | "$engine" run --rm -i --network host --user "$(id -u):$(id -g)" \
+            sdk_credentials | "$engine" run --rm -i --user "$(id -u):$(id -g)" \
                 -v "$cache/sdk:/sdk" -e "SDK_REPO=$sdk_repo" -e "SDK_VERSION=$sdk_version" \
                 -e "SDK_ARCHIVE=$sdk_archive" -e "SDK_CHECKSUM=$sdk_checksum" "$image" bash -euo pipefail -c '
                     config=$(cat)
