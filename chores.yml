@@ -37,18 +37,19 @@ lifecycle:
     - '[ ! -x ../fs-linux-test-harness/scripts/vm.sh ] || ../fs-linux-test-harness/scripts/vm.sh reap'
 
 tasks:
-  macos:toolchain:
-    desc: Install the pinned Zig, macOS SDK, Rust targets and signing tools on Linux
+  macos:image:
+    desc: Build the macOS build container from docker/macos-cross if this machine lacks it, and fetch the SDK
     cmds:
-      - scripts/install-macos-cross.sh
+      - scripts/macos-container.sh image
+      - scripts/macos-container.sh sdk
 
   macos:build:
-    desc: Build and ad-hoc sign an Apple Silicon app on Linux
+    desc: Build and ad-hoc sign an Apple Silicon app on Linux, in the build container
     cmds:
       - scripts/build-macos-cross.sh arm64
 
   macos:universal:
-    desc: Build and ad-hoc sign a universal Apple Silicon and Intel app on Linux
+    desc: Build and ad-hoc sign a universal Apple Silicon and Intel app on Linux, in the build container
     cmds:
       - scripts/build-macos-cross.sh universal
 

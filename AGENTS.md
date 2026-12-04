@@ -127,6 +127,15 @@ and installed here under a real number and a real tag, before anything merges. A
   release, then deletes that release's candidate tags from origin and from here. Each deleted tag is
   printed with the command that puts it back.
 
+## The macOS cross build runs in a container
+
+On Linux, `chore macos:build`, `macos:universal`, `macos:sign`, `macos:verify` and the commit hook
+(`scripts/build-macos-cross.sh exec git commit`) run inside the container built from
+`docker/macos-cross/Dockerfile` by `scripts/macos-container.sh`, and CI's `macos cross build` job runs
+the same image. Install no compilers or tools on a host or a runner for it: a pin changes in the
+Dockerfile or `rust-toolchain.toml`, and the image's tag, a hash of both, changes with it. The macOS
+SDK is never put in an image; it is fetched at run time, checked, and mounted.
+
 ## Testing the window
 
 `tests/window/` drives the real app window against small synthetic disk images. Read its

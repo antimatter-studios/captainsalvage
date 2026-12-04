@@ -706,24 +706,31 @@ running. To try a build without installing it, open
 
 ### Cross-building the macOS app on Linux
 
-On glibc-based x86-64 or ARM64 Linux, install Rust via rustup, Node.js 24 with npm,
-Python 3, a native C toolchain, curl, and standard Linux utilities including tar,
-xz and flock.
-Configure your Git credential helper for an account with read access to the
+The cross build runs in a container, so the Linux machine needs only Docker (or Podman, with
+`MACOS_CROSS_ENGINE=podman`) and git: no Rust, Node.js, C compiler or LLVM. Configure your Git
+credential helper for an account with read access to the
 [macOS SDK archive](https://git.antimatter-studios.com/antimatter-studios/macosx-sdks-archive).
-For a universal app, also install the LLVM package that provides `llvm-lipo`
-(for example, `llvm-19` on Debian 13).
 
 ```sh
 scripts/build-macos-cross.sh arm64
 scripts/build-macos-cross.sh universal
 ```
 
-On first use, the command installs the pinned, checksum-verified SDK, Zig,
-cargo-zigbuild and rcodesign in your Linux user cache and adds both Rust targets.
-It installs the locked npm dependencies and builds the embedded frontend.
-With Chore installed, the same commands are `chore macos:build` and `chore macos:universal`.
-Run `chore macos:toolchain` to install just the cross toolchain.
+On first use, `scripts/macos-container.sh` builds the image from `docker/macos-cross/Dockerfile`,
+with the Rust toolchain from `rust-toolchain.toml` and the darwin targets, and the pinned,
+checksum-verified Zig, cargo-zigbuild, rcodesign and llvm-lipo. The image is tagged by a hash of
+the Dockerfile and `rust-toolchain.toml`, so it is built once per machine and again only when a
+pin changes. The macOS SDK is never in the image: it is fetched once, checked against its pinned
+SHA-256, kept in the cache and mounted read-only. `MACOS_SDK=/path/to/MacOSX14.5.sdk` mounts one
+you already have instead. The cargo registry, npm cache and SDK live in
+`~/.cache/captainsalvage/macos-container` (`MACOS_CROSS_CACHE` moves it), the build writes to
+`target/` as before (or `CARGO_TARGET_DIR`), and everything is owned by you, not root.
+With Chore installed, the same commands are `chore macos:build` and `chore macos:universal`,
+and `chore macos:image` builds just the image and fetches the SDK.
+
+Earlier versions installed the tools in `~/.cache/captainsalvage/macos-cross` instead. Nothing
+reads it now, and `rm -rf ~/.cache/captainsalvage/macos-cross ~/.cache/captainsalvage/macos-cross.lock`
+removes it.
 
 Find `Captain Salvage.app` under `target/macos-cross/arm64/` or
 `target/macos-cross/universal/`. The cross builds target macOS 12.0 or later.
@@ -747,8 +754,9 @@ bundle on an Apple Silicon Mac and on an Intel Mac. The cross build is ad-hoc si
 for local testing. Use the native build and release pipeline for Developer ID
 signing, notarization and the optional Finder extension.
 
-On Linux, run commits through the cross environment so the existing hook uses
-Zig and the same SDK for clippy:
+On Linux, run commits through the build container so the existing hook runs Clippy
+with Zig and the same SDK. The changelog fragment is written on the host first, because
+the agents that word it are yours, and the hook in the container leaves it alone:
 
 ```sh
 scripts/build-macos-cross.sh exec git commit -m "your commit message"

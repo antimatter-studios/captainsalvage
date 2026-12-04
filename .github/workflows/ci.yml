@@ -298,6 +298,47 @@ jobs:
         if: always() && steps.oracle.outcome != 'skipped'
         run: chore linux:down
 
+  macos-cross-gate:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: antimatter-vps-gate
+    timeout-minutes: 1
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        run: runner-gate pick linux-x64
+
+  macos-cross:
+    # The macOS app built on Linux in the project's own container (docker/macos-cross), the same image `chore
+    # macos:build` and the commit hook use. The runner needs Docker and nothing else: the image brings the
+    # toolchain, is tagged by a hash of its inputs and is reused while the runner's Docker keeps it. The SDK
+    # is fetched at run time with MACOS_SDK_ARCHIVE_TOKEN; without that secret, the job checks the image only.
+    name: macos cross build
+    needs: macos-cross-gate
+    runs-on: ${{ needs.macos-cross-gate.outputs.runner }}
+    env:
+      CARGO_BUILD_JOBS: "2"
+      HAS_SDK_TOKEN: ${{ secrets.MACOS_SDK_ARCHIVE_TOKEN != '' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build the image, or reuse this machine's
+        run: scripts/macos-container.sh check
+      - name: build and sign the app in the container
+        if: env.HAS_SDK_TOKEN == 'true'
+        env:
+          MACOS_SDK_ARCHIVE_USER: ${{ secrets.MACOS_SDK_ARCHIVE_USER }}
+          MACOS_SDK_ARCHIVE_TOKEN: ${{ secrets.MACOS_SDK_ARCHIVE_TOKEN }}
+        run: |
+          scripts/build-macos-cross.sh arm64
+          scripts/macos-app.sh verify "target/macos-cross/arm64/Captain Salvage.app"
+      - name: say the app was not built
+        if: env.HAS_SDK_TOKEN != 'true'
+        run: echo "::notice::No MACOS_SDK_ARCHIVE_TOKEN secret, so only the image was checked."
+
   app-gate:
     needs: changes
     if: needs.changes.outputs.code != 'false'
@@ -412,7 +453,7 @@ jobs:
           retention-days: 7
 
   ci-gate:
-    needs: [changes, window, engine-tests, app, oracle]
+    needs: [changes, window, engine-tests, app, oracle, macos-cross]
     if: always()
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
@@ -424,7 +465,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, window, engine-tests, app, oracle, ci-gate]
+    needs: [changes, window, engine-tests, app, oracle, macos-cross, ci-gate]
     if: always()
     runs-on: ${{ needs.ci-gate.outputs.runner || 'ubuntu-latest' }}
     steps:
@@ -440,4 +481,5 @@ jobs:
             'window=${{ needs.window.result }}' \
             'engine-tests=${{ needs.engine-tests.result }}' \
             'app=${{ needs.app.result }}' \
-            'oracle=${{ needs.oracle.result }}'
+            'oracle=${{ needs.oracle.result }}' \
+            'macos-cross=${{ needs.macos-cross.result }}'
