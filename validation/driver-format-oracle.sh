@@ -11,7 +11,7 @@ mkdir -p "$out"
 reference_root=
 fuse_pid=
 if [ "$format" = bcachefs ]; then
-    reference_root=/srv/ref-trixie
+    reference_root="$oracle_bcachefs_root"
 fi
 work="$(mktemp -d "$reference_root/var/tmp/driveroracle.XXXXXX")"
 mountpoint="$work/mount"
