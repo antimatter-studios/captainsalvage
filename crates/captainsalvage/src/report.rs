@@ -287,10 +287,13 @@ mod tests {
             (3, 2, 1, 0)
         );
         check_copies(&place).unwrap();
-        for _ in 0..100 {
-            if !is_checking(&place) {
-                break;
-            }
+        // Three small files: only a check that never ends takes two minutes.
+        let began = std::time::Instant::now();
+        while is_checking(&place) {
+            assert!(
+                began.elapsed() < std::time::Duration::from_secs(120),
+                "the check did not end"
+            );
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         let after = copy_report(&place, "all", 0, 10).unwrap();
