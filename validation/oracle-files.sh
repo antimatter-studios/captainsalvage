@@ -1,6 +1,11 @@
 # shellcheck shell=bash
 # Shared file operations for the Linux oracle scripts.
 
+# Use a fresh runtime when the pinned package changes.
+oracle_bcachefs_version=1.39.7
+# shellcheck disable=SC2034 # Used by the guest setup and driver-format oracle.
+oracle_bcachefs_root=/srv/captainsalvage-bcachefs-$oracle_bcachefs_version
+
 # A harness session binds the guest's own disk at /var/tmp. Only the host-side
 # entry points need to carry images across the virtiofs share.
 oracle_output_dir() {

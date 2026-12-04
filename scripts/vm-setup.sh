@@ -17,8 +17,12 @@ if ! modinfo -k "$running" ntfs3 >/dev/null 2>&1 || ! modprobe ntfs3; then
     exit 1
 fi
 started=$SECONDS
-oracle_measure "guest apt indexes" apt-get -o Acquire::Languages=none -o Acquire::GzipIndexes=true update -qq
-oracle_measure "guest oracle packages" apt-get install -y -qq ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils xfsprogs btrfs-progs ca-certificates curl
+# Two apt calls can read the compressed indexes directly.
+apt=(apt-get -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=)
+oracle_measure "guest apt indexes" "${apt[@]}" -o Acquire::Languages=none -o Acquire::GzipIndexes=true update -qq
+oracle_measure "guest oracle packages" "${apt[@]}" install -y -qq --no-install-recommends \
+    ntfs-3g openssl python3 dosfstools exfatprogs mtools fdisk squashfs-tools e2fsprogs erofs-utils \
+    xfsprogs btrfs-progs ca-certificates curl fuse3 mmdebstrap
 echo "timed: oracle tools $((SECONDS - started)) s"
 modprobe loop || true
 modprobe vfat || true
@@ -34,18 +38,52 @@ for tool in mkntfs ntfsfix ntfsls ntfscat ntfsinfo mkfs.fat fsck.fat mkfs.exfat 
 done
 echo "vm-setup: $running has ntfs3; $(ntfsfix --version 2>&1 | sed -n '1p')"
 
-
-# This guest has no bcachefs kernel driver. Reuse the pinned driver's independent userspace
-# reference setup, which builds its FUSE reader inside a Debian 13 chroot in the guest.
-reference_setup="$(mktemp)"
-trap 'rm -f "$reference_setup"' EXIT
-curl -fsSL --retry 3 -o "$reference_setup" https://raw.githubusercontent.com/antimatter-studios/rust-fs-bcachefs/f0b9c463d3c84930f24f4ff47a221513d946345e/scripts/vm-setup.sh
-printf '%s  %s\n' fabffc223fa2f8041b16ae1b5e3014f5b08c36cc9c8b74bddee64651b3e13fa6 "$reference_setup" | sha256sum --check
+# The upstream package includes the same 1.39.7 FUSE reader. Extract it and
+# its runtime dependencies into a Trixie chroot for the newer libc and RCU.
+# The package stays in the test guest. The app does not link or ship it.
+arch="$(dpkg --print-architecture)"
+case "$arch" in
+    amd64) sha256=0672c888755d1ee1a6665fc6d2874516db3cb94375faf75cc2cf086732d01894 ;;
+    arm64) sha256=966899a127096ef33fd428df1b13c33d693f83c01d6b53d51e98c0b8cd3fb04f ;;
+    *) echo "vm-setup: no pinned bcachefs oracle package for $arch" >&2; exit 1 ;;
+esac
 started=$SECONDS
-# Keep the pinned reference build and FUSE support. Its disposable Rust build
-# does not need debug information or an incremental compilation cache.
-oracle_measure "guest bcachefs reference setup" env \
-    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_RELEASE_DEBUG=0 \
-    bash "$reference_setup"
-echo "timed: bcachefs tools, built from source $((SECONDS - started)) s"
-modprobe fuse || true
+write_start="$(oracle_write_bytes)" || write_start=
+if [ ! -x "$oracle_bcachefs_root/usr/sbin/bcachefs" ]; then
+    stage="$(mktemp -d /srv/captainsalvage-bcachefs.XXXXXX)"
+    trap 'rm -rf -- "$stage"' EXIT
+    chmod 0755 "$stage"
+    deb="bcachefs-tools_${oracle_bcachefs_version}_${arch}.deb"
+    curl -fsSL --retry 3 -o "$stage/$deb" "https://apt.bcachefs.org/trixie/pool/main/b/bcachefs-tools/$deb"
+    printf '%s  %s\n' "$sha256" "$stage/$deb" | sha256sum --check
+    # Libraries from the pinned package's Depends plus the FUSE mount helper.
+    # Package-maintenance dependencies (debconf and Python) are unused here.
+    libs=libaio1t64,libblkid1,libc6,libgcc-s1,libkeyutils1,liblz4-1,libsodium23
+    libs+=,libudev1,libunwind8,liburcu8t64,libuuid1,libzstd1,zlib1g
+    mmdebstrap --mode=root --variant=extract --format=directory --skip=chroot/mount \
+        --hook-dir=/usr/share/mmdebstrap/hooks/merged-usr \
+        --aptopt='Acquire::Languages "none"' \
+        --aptopt='Acquire::GzipIndexes "true"' \
+        --aptopt='Dir::Cache::pkgcache ""' --aptopt='Dir::Cache::srcpkgcache ""' \
+        --include="$libs,fuse3" \
+        trixie "$stage/root" https://deb.debian.org/debian
+    dpkg-deb --extract "$stage/$deb" "$stage/root"
+    mkdir -p "$stage/root"/{proc,sys,dev,var/tmp}
+    chroot "$stage/root" /usr/sbin/bcachefs fusemount --help >/dev/null
+    mv -T -- "$stage/root" "$oracle_bcachefs_root"
+fi
+
+cat > /usr/local/bin/bcachefs-ref <<WRAP
+#!/usr/bin/env bash
+set -euo pipefail
+root=$oracle_bcachefs_root
+for dir in proc sys dev; do
+    mountpoint -q "\$root/\$dir" || mount --rbind "/\$dir" "\$root/\$dir"
+done
+exec chroot "\$root" /usr/sbin/bcachefs "\$@"
+WRAP
+chmod 0755 /usr/local/bin/bcachefs-ref
+modprobe fuse || grep -qw fuse /proc/filesystems
+bcachefs-ref version
+oracle_report_writes "guest bcachefs reference setup" "$write_start"
+echo "timed: bcachefs tools $((SECONDS - started)) s"
