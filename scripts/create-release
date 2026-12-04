@@ -2,8 +2,11 @@
 #
 # Cut a release, in two stages, because main only takes pull requests.
 #
-#   scripts/create-release [VERSION] [--dry-run] [--contents-approved] [--allow-vocabulary]
-#       Shows what would go out, then opens the release pull request. The version comes from
+#   scripts/create-release [VERSION] [--dry-run] [--contents-approved=DIGEST] [--allow-vocabulary]
+#       Shows what would go out, then opens the release pull request. The list ends with a digest of
+#       everything it shows, the thanks to outside contributors included. Run without a terminal, it
+#       stops for a yes, and --contents-approved=DIGEST is that yes for exactly that list: a run whose
+#       list differs, because main moved or GitHub now names someone else, is refused. The version comes from
 #       what merged since the last tag, unless you name one, such as 1.0.0. It needs `npm ci` to
 #       have run, because the release writes the license list, which is read from the installed
 #       packages. It refuses while an entry uses a word the product has retired (canvas, basket,
@@ -49,7 +52,8 @@
 #
 # FOR AN AGENT RUNNING THIS ON SOMEONE'S BEHALF. This prints the release's contents and stops
 # for a yes. That list is for the person accountable for the release. Show it to them verbatim,
-# wait for their answer, and only then continue with --contents-approved. Do not pass that flag
+# wait for their answer, and only then continue with --contents-approved=DIGEST, the digest printed
+# under the list they agreed to (--tag takes the plain flag). Do not pass that flag
 # to get past the question, do not shorten the list, and do not decide for them that it looks
 # right. Do not start a release unless they asked for one.
 set -euo pipefail
@@ -61,11 +65,13 @@ FILES=(CHANGELOG.md README.md THIRD-PARTY-LICENSES.md VERSION crates/captainsalv
     src-tauri/tauri.conf.json package.json Cargo.lock package-lock.json)
 
 VERSION=""; TAG=""; DRY_RUN=false; APPROVED=false; RC=false; BUILD=false; INSTALL=false; ALLOW_VOCABULARY=false
+APPROVED_DIGEST=""; CONTENTS_DIGEST=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --tag) TAG="${2:-}"; [ -n "$TAG" ] || { echo "create-release: --tag needs a version" >&2; exit 2; }; shift 2 ;;
         --dry-run) DRY_RUN=true; shift ;;
         --contents-approved) APPROVED=true; shift ;;
+        --contents-approved=*) APPROVED=true; APPROVED_DIGEST="${1#*=}"; shift ;;
         --allow-vocabulary) ALLOW_VOCABULARY=true; shift ;;
         --rc) RC=true; shift ;;
         --build) BUILD=true; shift ;;
@@ -122,7 +128,11 @@ ask() {
     if [ ! -t 0 ]; then
         echo >&2
         echo "create-release: stopped for a yes. Show the list above to the person releasing, and" >&2
-        echo "when they agree, run this again with --contents-approved." >&2
+        if [ -n "$CONTENTS_DIGEST" ]; then
+            echo "when they agree, run this again with --contents-approved=$CONTENTS_DIGEST" >&2
+        else
+            echo "when they agree, run this again with --contents-approved." >&2
+        fi
         exit 3
     fi
     printf '%s [y/N] ' "$1"
@@ -354,34 +364,81 @@ stage_cut() {
         [ "$ALLOW_VOCABULARY" = "false" ]; then
         FAILURES+=("an entry uses a word the product has retired, outside Removed or a rename:"$'\n'"$(printf '%s\n' "$vocabulary" | sed 's/^/      /')"$'\n'"    Reword it in a pull request, or run this again with --allow-vocabulary if it is meant.")
     fi
+    # The thanks to outside contributors are asked of GitHub once, here, so the preview shows the very lines
+    # the release will carry, and `prepare` writes the block that was approved, not a second answer.
+    local thanks="" thanks_file=""
+    if [ "${CHANGELOG_CONTRIBUTORS:-}" != skip ]; then
+        SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/create-release.XXXXXX")"
+        thanks_file="$SCRATCH/thanks.md"
+        if "$PYTHON" scripts/release.py thanks origin/main >"$thanks_file" 2>"$SCRATCH/thanks.err"; then
+            thanks="$(cat "$thanks_file")"
+            [ -s "$SCRATCH/thanks.err" ] && sed 's/^/create-release: /' "$SCRATCH/thanks.err" >&2
+        else
+            FAILURES+=("the thanks to outside contributors could not be worked out from GitHub:"$'\n'"$(sed 's/^/      /' "$SCRATCH/thanks.err")"$'\n'"    Run it again, or set CHANGELOG_CONTRIBUTORS=skip to leave them out.")
+        fi
+    fi
     finish_preflight
 
-    echo "Release $tag"
-    echo
-    echo "Pull requests since the last tag:"
-    printf '%s\n' "$contents" | sed -n '2,$p' | sed 's/^/  /'
-    echo
-    echo "Entries it will say:"
-    if [ -n "$fragments" ]; then
-        printf '%s\n' "$fragments" | while IFS= read -r path; do
-            git show "origin/main:$path" | sed 's/^/  /'
-            echo
-        done
-    fi
-    if [ -n "$maintenance" ]; then
-        printf '%s\n' "$maintenance" | sed 's/^/  /'
+    # The list, kept whole so that what is approved is exactly what was shown: its digest is printed
+    # under it, and an approval given by flag must name that digest.
+    local preview
+    preview="$(
+        echo "Release $tag"
         echo
-    fi
+        echo "Pull requests since the last tag:"
+        printf '%s\n' "$contents" | sed -n '2,$p' | sed 's/^/  /'
+        echo
+        echo "Entries it will say:"
+        if [ -n "$fragments" ]; then
+            printf '%s\n' "$fragments" | while IFS= read -r path; do
+                git show "origin/main:$path" | sed 's/^/  /'
+                echo
+            done
+        fi
+        if [ -n "$maintenance" ]; then
+            printf '%s\n' "$maintenance" | sed 's/^/  /'
+            echo
+        fi
+        if [ -n "$thanks" ]; then
+            printf '%s\n' "$thanks" | sed 's/^/  /'
+            echo
+        fi
+    )"
+    CONTENTS_DIGEST="$(printf '%s\n' "$preview" |
+        "$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])')"
+    printf '%s\n\n' "$preview"
+    echo "Contents digest: $CONTENTS_DIGEST"
+    echo
     if [ "$DRY_RUN" = "true" ]; then
         echo "Dry run: nothing has changed."
         exit 0
+    fi
+    if [ "$APPROVED" = "true" ]; then
+        if [ -z "$APPROVED_DIGEST" ]; then
+            echo "create-release: a cut is approved for the list it shows. When the person releasing agrees" >&2
+            echo "to the list above, run this again with --contents-approved=DIGEST, the digest printed under it." >&2
+            exit 2
+        fi
+        if [ "$APPROVED_DIGEST" != "$CONTENTS_DIGEST" ]; then
+            echo "create-release: the list above is not what was approved (approved $APPROVED_DIGEST, it is now" >&2
+            echo "$CONTENTS_DIGEST): main or what GitHub says has changed since. Show this list to the person" >&2
+            echo "releasing, and run again with its digest if they agree. Nothing has changed." >&2
+            exit 1
+        fi
     fi
     ask "Open the release pull request for $tag?"
 
     local previous
     previous="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
     git switch --quiet -c "$branch" origin/main
-    if ! "$PYTHON" scripts/release.py prepare "$next"; then
+    # The thanks that were approved, as they were shown: a block, or none. Skipped, prepare leaves them out.
+    local approved_thanks=()
+    if [ -n "$thanks" ]; then
+        approved_thanks=(--thanks-file "$thanks_file")
+    elif [ -n "$thanks_file" ]; then
+        approved_thanks=(--no-thanks)
+    fi
+    if ! "$PYTHON" scripts/release.py prepare ${approved_thanks[@]+"${approved_thanks[@]}"} "$next"; then
         abandon_cut "$previous" "$branch"
         echo "create-release: preparing the release failed, so it is not made: $branch is deleted and this checkout is as it was." >&2
         exit 1

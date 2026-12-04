@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import fnmatch
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -677,6 +678,9 @@ class Prepare(Project):
 
     def setUp(self):
         Project.setUp(self)
+        # GitHub is not asked here: Thanks below gives `prepare` a stand-in for it.
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.addCleanup(os.environ.pop, "CHANGELOG_CONTRIBUTORS", None)
         scripts = self.root / "scripts"
         scripts.mkdir()
         for name in ("changelog-gather.sh", "changelog-check.sh"):
@@ -745,6 +749,263 @@ class Prepare(Project):
         self.assertEqual(release.current_version()[:2], ("0.4.0", False))
         self.assertEqual(release.maintenance_fragment(release.subjects_since("v0.4.0")), "")
         self.assertIn("Nothing to release", self.refused(release.command_prepare, argparse.Namespace(version=None, append=False)))
+
+    def credited(self, *pulls):
+        """GitHub says these pull requests are by outsiders; `prepare` asks it from here on."""
+        os.environ.pop("CHANGELOG_CONTRIBUTORS", None)
+        gh = FakeGitHub().start(self)
+        for number, login in pulls:
+            gh.pull(number, login, commits=((login, f"{login}@example.com", "work"),))
+        return gh
+
+    def test_the_section_ends_with_the_thanks_to_outside_contributors(self):
+        gh = self.credited((20, "christhomas"), (18, "helper"))
+        gh.put(f"{PULLS}/20", {"user": {"login": "christhomas"}, "body": "Continues #18 by @helper.", "commits": 1})
+        self.tag_release()
+        self.fragment("fix-it.md", "### Fixed\n\n- **It works.** Now.\n")
+        self.commit("fix: it works (#20)")
+        self.prepare("0.4.1")
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("### Fixed\n\n- **It works.** Now.", section)
+        self.assertIn("### Thanks to outside contributors\n\n", section)
+        self.assertIn("- @helper: #20 (continuing #18)", section)
+        self.assertLess(section.index("### Fixed"), section.index("### Thanks"))
+        self.assertEqual(sorted(path.name for path in (self.root / "changelog.d").iterdir()), ["README.md"])
+
+    def test_append_renders_the_thanks_once_for_the_whole_release(self):
+        self.credited((13, "helper"), (14, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        self.commit("test: another check (#14)")
+        self.prepare(append=True)
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.commit("fix: nothing new from outside")
+        self.prepare(append=True)
+        section = release.CHANGELOG.read_text().split("## [0.3.0]")[0]
+        self.assertEqual(section.count("### Thanks to outside contributors"), 1)
+        self.assertEqual(section.count("Thank you to the people outside the project"), 1)
+        self.assertEqual([line for line in section.splitlines() if line.startswith("- @")], ["- @helper: #13, #14"])
+        self.assertIn("- Another check ([#14]", section)
+        self.assertIn("- **Three.** Third.", section)
+
+    def test_append_with_the_thanks_skipped_keeps_new_entries_out_of_them(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.commit("test: another check (#14)")
+        self.prepare(append=True)
+        section = release.CHANGELOG.read_text().split("## [0.3.0]")[0]
+        self.assertIn("- Another check ([#14]", section)
+        self.assertIn("- @helper: #13\n", section)
+        self.assertLess(section.index("Another check"), section.index(release.THANKS_START))
+
+    def test_a_failed_append_leaves_the_changelog_as_it_was(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        before = release.CHANGELOG.read_text()
+        self.fragment("broken.md", "No heading at all.\n")
+        self.commit("test: another check (#14)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), before)
+
+    def test_append_with_the_thanks_skipped_keeps_the_ones_written(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.commit("fix: more (#99)")
+        self.prepare(append=True)
+        self.assertIn("- @helper: #13\n", release.CHANGELOG.read_text())
+
+    def test_a_failed_gather_leaves_a_fragment_called_thanks_as_it_was(self):
+        self.credited((20, "helper"))
+        self.tag_release()
+        self.fragment("thanks.md", "### Added\n\n- **Thanks.** A page that says thank you.\n")
+        self.fragment("broken.md", "No heading at all.\n")
+        self.commit("feat: a thanks page (#20)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, "0.5.0")
+        self.assertEqual((self.root / "changelog.d/thanks.md").read_text(),
+                         "### Added\n\n- **Thanks.** A page that says thank you.\n")
+
+    def test_append_keeps_thanks_written_by_hand(self):
+        self.credited((13, "christhomas"))
+        by_hand = "### Thanks to outside contributors\n\n- **Jo** drew the logo.\n"
+        release.CHANGELOG.write_text(self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                                            "### Fixed\n\n- **Two.** Second.\n\n" + by_hand))
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        self.assertIn("- **Jo** drew the logo.", release.CHANGELOG.read_text())
+
+    def test_append_finds_a_heading_with_a_tab_as_the_gathering_does(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING.replace("## [0.4.0]", "##\t[0.4.0]"))
+        self.tag_release()
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        section = release.CHANGELOG.read_text().split("## [0.3.0]")[0]
+        self.assertIn("- **Three.** Third.", section)
+        self.assertIn("- @helper: #13", section)
+
+    def test_a_failed_gather_leaves_a_maintenance_fragment_written_by_hand(self):
+        self.tag_release()
+        self.fragment("maintenance.md", "### Maintenance\n\n- **By hand.** Kept.\n")
+        self.fragment("broken.md", "No heading at all.\n")
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, "0.4.1")
+        self.assertEqual((self.root / "changelog.d/maintenance.md").read_text(), "### Maintenance\n\n- **By hand.** Kept.\n")
+        (self.root / "changelog.d/broken.md").unlink()
+        self.prepare("0.4.1")
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- **By hand.** Kept.", section)
+        self.assertIn("- A check ([#13]", section)
+
+    def test_a_fragment_git_would_not_delete_stops_the_gathering_before_it_writes(self):
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.fragment("a-first.md", "### Fixed\n\n- **First.** One.\n")
+        self.fragment("z-dirty.md", "### Fixed\n\n- **Dirty.** Two.\n")
+        self.commit("start the release")
+        self.tag_release()
+        self.fragment("z-dirty.md", "### Fixed\n\n- **Dirty.** Edited, not committed.\n")
+        changelog = release.CHANGELOG.read_text()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertTrue((self.root / "changelog.d/a-first.md").exists())
+        self.assertEqual(self.git("status", "--porcelain", "--", "changelog.d"), "M changelog.d/z-dirty.md")
+        self.assertEqual((self.root / "changelog.d/z-dirty.md").read_text(), "### Fixed\n\n- **Dirty.** Edited, not committed.\n")
+
+    def test_a_section_with_a_tab_in_its_heading_is_printed(self):
+        release.CHANGELOG.write_text(self.APPENDING.replace("## [0.4.0]", "##\t[0.4.0]"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            release.command_section(argparse.Namespace(version="v0.4.0"))
+        self.assertIn("- **One.** First.", out.getvalue())
+        self.assertNotIn("Old.", out.getvalue())
+
+    def test_an_unpaired_thanks_marker_is_refused_before_anything_changes(self):
+        self.credited((13, "helper"))
+        changelog = self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                           "### Fixed\n\n- **Two.** Second.\n\n" + release.THANKS_START +
+                                           "\n### Maintenance\n\n- **Kept.** By hand.\n")
+        release.CHANGELOG.write_text(changelog)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertEqual(sorted(path.name for path in (self.root / "changelog.d").iterdir()), ["README.md"])
+
+    def test_a_fragment_carrying_a_thanks_marker_is_refused_before_gathering(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n<!-- thanks:end -->\n")
+        self.commit("test: a check (#13)")
+        self.tag_release()
+        changelog = release.CHANGELOG.read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            message = self.refused(self.prepare, None, True)
+        self.assertIn("fix-x.md", message)
+        self.assertEqual(release.CHANGELOG.read_bytes(), changelog)
+        self.assertTrue((self.root / "changelog.d/fix-x.md").exists())
+        self.assertEqual(self.git("status", "--porcelain", "--", "changelog.d"), "")
+
+    def test_a_marker_written_a_little_differently_is_still_a_marker(self):
+        self.credited((13, "helper"))
+        changelog = self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                           "### Fixed\n\n- **Two.** Second.\n\n" + release.THANKS_START +
+                                           " \n### Maintenance\n\n- **Kept.** By hand.\n")
+        release.CHANGELOG.write_text(changelog)
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertTrue((self.root / "changelog.d/fix-x.md").exists())
+
+    def test_a_failed_gather_leaves_a_crlf_changelog_byte_for_byte(self):
+        release.CHANGELOG.write_bytes(self.APPENDING.replace("\n", "\r\n").encode())
+        self.fragment("broken.md", "No heading at all.\n")
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        changelog = release.CHANGELOG.read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_bytes(), changelog)
+
+    def test_section_and_readme_end_a_section_in_the_same_place(self):
+        release.CHANGELOG.write_text(self.APPENDING.replace(
+            "### Fixed\n\n- **Two.** Second.\n",
+            "### Fixed\n\n- **Two.** Second.\n\n[guide]: https://example.com/guide\n\n- **Follow-up.** More.\n"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            release.command_section(argparse.Namespace(version="0.4.0"))
+        readme = dict(release.read_sections())["[0.4.0] — 2026-02-01"]
+        self.assertIn("- **Follow-up.** More.", out.getvalue())
+        self.assertEqual(out.getvalue().strip(), readme)
+        self.assertNotIn("[0.4.0]: https://example.com", readme)
+        self.assertNotIn("[0.4.0]: https://example.com", dict(release.read_sections())["[0.3.0] — 2026-01-01"])
+
+    def test_an_approved_thanks_file_is_written_without_asking_github_again(self):
+        gh = self.credited((20, "someone-else"))
+        gh.fail("orgs/antimatter-studios/members")
+        approved = self.root.parent / "approved-thanks.md"
+        approved.write_text("### Thanks to outside contributors\n\nThank you:\n\n- @outside-helper: #20\n")
+        self.addCleanup(approved.unlink, True)
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.command_prepare(argparse.Namespace(version="0.5.0", append=False, thanks_file=str(approved)))
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- @outside-helper: #20", section)
+        self.assertNotIn("someone-else", section)
+
+    def test_a_thanks_file_that_is_not_a_thanks_block_is_refused_before_anything_changes(self):
+        self.credited((20, "helper"))
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        changelog = release.CHANGELOG.read_bytes()
+        wrong = self.root.parent / "wrong-thanks.md"
+        self.addCleanup(wrong.unlink, True)
+        for text in ("", "# A README\n\nSome words.\n", "### Thanks to outside contributors\n\nNo one listed.\n",
+                     "### Thanks to outside contributors\n\n- @a: #1\n\n### Added\n\n- **Smuggled.** In.\n",
+                     "### Thanks to outside contributors\n\n- @a: #1\n<!-- thanks:end -->\n"):
+            wrong.write_text(text)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.refused(release.command_prepare,
+                             argparse.Namespace(version="0.5.0", append=False, thanks_file=str(wrong)))
+            self.assertEqual(release.CHANGELOG.read_bytes(), changelog, text)
+            self.assertTrue((self.root / "changelog.d/feat-x.md").exists(), text)
+
+    def test_no_thanks_means_the_approved_list_thanked_no_one(self):
+        gh = self.credited((20, "helper"))
+        gh.fail("orgs/antimatter-studios/members")
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.command_prepare(argparse.Namespace(version="0.5.0", append=False, thanks_file=None, no_thanks=True))
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- **X.** Y.", section)
+        self.assertNotIn("Thanks to outside contributors", section)
 
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
@@ -862,6 +1123,219 @@ class Prepare(Project):
         self.prepare(append=True)
         self.assertIn("**Three.**", self.section("0.4.0"))
         self.assertEqual(release.source_version(), "0.4.0")
+
+
+
+
+FAKE_GH = """#!/usr/bin/env bash
+# `gh api [--paginate] PATH[?QUERY]` prints $FAKE_API/PATH.json, / as _. No file is GitHub's 404; a .fail file, a 502.
+[ "$1" = api ] || exit 2
+shift
+[ "$1" = --paginate ] && shift
+f="$FAKE_API/$(printf '%s' "${1%%\\?*}" | tr / _)"
+[ -f "$f.fail" ] && { echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
+[ -f "$f.json" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+cat "$f.json"
+"""
+PULLS = "repos/antimatter-studios/captainsalvage/pulls"
+
+
+class FakeGitHub:
+    """GitHub as files, answered by a stand-in `gh` on PATH, so release.gh_api itself is what is tested."""
+
+    def start(self, case):
+        folder = Path(tempfile.mkdtemp())
+        case.addCleanup(shutil.rmtree, folder)
+        self.api = folder / "api"
+        self.api.mkdir()
+        (folder / "gh").write_text(FAKE_GH)
+        (folder / "gh").chmod(0o755)
+        for name, value in (("PATH", f"{folder}:{os.environ['PATH']}"), ("FAKE_API", str(self.api))):
+            case.addCleanup(os.environ.__setitem__, name, os.environ[name]) if name in os.environ else \
+                case.addCleanup(os.environ.pop, name, None)
+            os.environ[name] = value
+        self.put("orgs/antimatter-studios/members", [{"login": "christhomas"}, {"login": "Member2"}])
+        return self
+
+    def file(self, path):
+        return self.api / path.replace("/", "_")
+
+    def put(self, path, value):
+        Path(f"{self.file(path)}.json").write_text(json.dumps(value))
+
+    def drop(self, path):
+        Path(f"{self.file(path)}.json").unlink(missing_ok=True)
+
+    def fail(self, path):
+        Path(f"{self.file(path)}.fail").write_text("")
+
+    def pull(self, number, author, body="", commits=(("christhomas", "c@example.com", "work"),)):
+        self.put(f"{PULLS}/{number}", {"user": {"login": author}, "body": body, "commits": len(commits),
+                                       "base": {"sha": f"b{number}"}, "head": {"sha": f"h{number}"}})
+        self.put(f"{PULLS}/{number}/commits", [
+            {"author": {"login": login} if login else None, "commit": {"author": {"email": email}, "message": message}}
+            for login, email, message in commits
+        ])
+
+
+class Thanks(unittest.TestCase):
+    """Outside contributors are thanked with the pull requests they worked on; members and bots are not."""
+
+    def setUp(self):
+        gh = self.gh = FakeGitHub().start(self)
+        gh.pull(10, "christhomas")
+        gh.pull(11, "outsider1", commits=(("outsider1", "o1@example.com", "theirs"),))
+        gh.pull(12, "christhomas")
+        gh.pull(13, "christhomas", "Continues #9 by @outsider3, rebased onto main.",
+                (("outsider3", "o3@example.com", "carried over"),))
+        gh.pull(9, "outsider3")
+        gh.pull(14, "dependabot[bot]", commits=(("dependabot[bot]", "bot@example.com", "bump"),))
+        gh.pull(15, "christhomas")
+        gh.pull(16, "christhomas", commits=(("christhomas", "c@example.com", "work\n\nCo-authored-by: Five <o5@example.com>"),))
+        gh.pull(17, "outsider5", commits=(("outsider5", "o5@example.com", "theirs"),))
+        gh.put("repos/antimatter-studios/captainsalvage/issues/451", {"number": 451})
+
+    def thanks(self, commits):
+        return release.thanks_fragment(release.outside_contributors(commits))
+
+    def quiet(self, commits):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            text = self.thanks(commits)
+        return text, stderr.getvalue()
+
+    def test_authors_co_authors_and_a_takeovers_original_author_are_thanked(self):
+        commits = [
+            ("feat: inside (#10)", ""),
+            ("feat: from outside (#11)", ""),
+            ("fix: helped (#12)", "Co-authored-by: Two <123+Outsider2@users.noreply.github.com>"),
+            ("perf: carried over (#13)", ""),
+            ("chore: bump (#14)", ""),
+            ("fix: with a member (#15)", "Co-authored-by: M <7+member2@users.noreply.github.com>\n"
+                                         "Co-authored-by: A Tool <noreply@example.com>"),
+            ("feat: in a commit (#16)", ""),
+            ("feat: their own (#17)", ""),
+        ]
+        text, warned = self.quiet(commits)
+        self.assertEqual(text, textwrap.dedent("""\
+            ### Thanks to outside contributors
+
+            Thank you to the people outside the project for their work on these pull requests:
+
+            - @outsider1: #11
+            - @Outsider2: #12
+            - @outsider3: #13 (continuing #9)
+            - @outsider5: #16, #17
+            """))
+        self.assertEqual(warned, "")
+
+    def test_members_and_bots_are_not_thanked(self):
+        text = self.thanks([("feat: inside (#10)", ""), ("chore: bump (#14)", ""),
+                            ("fix: m (#15)", "Co-authored-by: M <7+member2@users.noreply.github.com>")])
+        self.assertEqual(text, "")
+
+    def test_a_release_with_no_pull_request_asks_nothing(self):
+        self.gh.fail("orgs/antimatter-studios/members")
+        self.assertEqual(self.thanks([("pushed straight to main", "")]), "")
+
+    def test_a_co_author_with_no_login_is_reported_and_not_credited(self):
+        text, warned = self.quiet([("fix: helped (#12)", "Co-authored-by: Someone <who@example.com>")])
+        self.assertEqual(text, "")
+        self.assertIn("who@example.com", warned)
+
+    def test_an_issue_credits_no_one_not_even_through_its_trailers(self):
+        self.gh.pull(21, "christhomas", "Part of #451. Continues #451's design.")
+        text, warned = self.quiet([
+            ("fix: a part (#21)", ""),
+            ("fix: pushed for an issue (#451)", "Co-authored-by: Six <6+outsider6@users.noreply.github.com>"),
+        ])
+        self.assertEqual(text, "")
+        self.assertIn("#451 is an issue", warned)
+
+    def test_a_number_that_is_neither_a_pull_request_nor_an_issue_stops_the_release(self):
+        with self.assertRaises(SystemExit):
+            self.quiet([("fix: gone (#98)", "Co-authored-by: Six <6+outsider6@users.noreply.github.com>")])
+
+    def test_github_not_answering_stops_the_release(self):
+        self.gh.fail(f"{PULLS}/11")
+        with self.assertRaises(SystemExit):
+            self.thanks([("feat: from outside (#11)", "")])
+
+    def test_a_missing_member_list_stops_the_release(self):
+        self.gh.drop("orgs/antimatter-studios/members")
+        with self.assertRaises(SystemExit):
+            self.thanks([("feat: inside (#10)", "")])
+
+    def test_missing_commits_stop_the_release(self):
+        self.gh.drop(f"{PULLS}/11/commits")
+        with self.assertRaises(SystemExit):
+            self.thanks([("feat: from outside (#11)", "")])
+
+    def test_every_takeover_a_body_names_counts_past_an_issue_named_first(self):
+        self.gh.pull(22, "christhomas", "Continues #10. Supersedes #11.")
+        self.gh.pull(23, "christhomas", "Part of #451: continues #451, and takes over #9.")
+        text, _ = self.quiet([("feat: two at once (#22)", ""), ("feat: after an issue (#23)", "")])
+        self.assertIn("- @outsider1: #22 (continuing #10, #11)\n", text)
+        self.assertIn("- @outsider3: #23 (continuing #9)\n", text)
+
+    def test_one_person_spelt_two_ways_is_one_row_in_githubs_spelling(self):
+        self.gh.pull(24, "Same", commits=(("Same", "s@example.com", "mine"),))
+        text, _ = self.quiet([
+            ("feat: mine (#24)", "Co-authored-by: S <8+same@users.noreply.github.com>"),
+            ("fix: helped again (#12)", "Co-authored-by: S <8+SAME@users.noreply.github.com>"),
+        ])
+        rows = [line for line in text.splitlines() if line.lower().startswith("- @same:")]
+        self.assertEqual(rows, ["- @Same: #12, #24"])
+
+    def test_a_pull_request_of_more_than_250_commits_is_read_whole(self):
+        def mine(n):
+            return {"sha": f"c{n}", "author": {"login": "christhomas"},
+                    "commit": {"author": {"email": "c@example.com"}, "message": "work"}}
+        late = {"sha": "c250", "author": {"login": "outsider7"},
+                "commit": {"author": {"email": "o7@example.com"}, "message": "late"}}
+        listed = [mine(n) for n in range(250)]
+        self.gh.pull(25, "christhomas")
+        self.gh.put(f"{PULLS}/25", {"user": {"login": "christhomas"}, "body": "", "commits": 251,
+                                    "base": {"sha": "b25"}, "head": {"sha": "c250"}})
+        self.gh.put(f"{PULLS}/25/commits", listed)
+        compare = "repos/antimatter-studios/captainsalvage/compare/b25...c250"
+        self.gh.put(compare, {"total_commits": 251, "commits": listed + [late]})
+        self.assertIn("- @outsider7: #25", self.thanks([("feat: a long one (#25)", "")]))
+        wrong = {
+            "short of its total": {"total_commits": 400, "commits": [mine(n) for n in range(300)]},
+            "one unrelated commit": {"total_commits": 1, "commits": [late]},
+            "other first commits": {"total_commits": 251, "commits": [dict(c, sha="x" + c["sha"]) for c in listed] + [late]},
+            "more than the pull request": {"total_commits": 252, "commits": listed + [late, dict(late, sha="c251")]},
+        }
+        for name, answer in wrong.items():
+            self.gh.put(compare, answer)
+            with self.assertRaises(SystemExit, msg=name):
+                self.quiet([("feat: a long one (#25)", "")])
+
+    def test_a_list_shorter_than_the_reported_count_stops_the_release(self):
+        self.gh.pull(27, "christhomas")
+        work = {"sha": "c", "author": {"login": "christhomas"}, "commit": {"author": {"email": "c@example.com"}, "message": "w"}}
+        self.gh.put(f"{PULLS}/27", {"user": {"login": "christhomas"}, "body": "", "commits": 251,
+                                    "base": {"sha": "b27"}, "head": {"sha": "c250"}})
+        self.gh.put(f"{PULLS}/27/commits", [dict(work, sha=f"c{n}") for n in range(249)])
+        with self.assertRaises(SystemExit):
+            self.quiet([("feat: changing (#27)", "")])
+
+    def test_a_takeover_phrase_may_break_between_its_words(self):
+        self.gh.pull(28, "christhomas", "This one takes\n  over #11, and carries\ton #9.")
+        text, _ = self.quiet([("feat: phrases (#28)", "")])
+        self.assertIn("- @outsider1: #28 (continuing #11, #9)\n", text)
+
+    def test_skip_leaves_the_thanks_out_without_asking(self):
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.addCleanup(os.environ.pop, "CHANGELOG_CONTRIBUTORS", None)
+        self.gh.fail("orgs/antimatter-studios/members")
+        self.assertIsNone(release.release_thanks(None))
+
+    def test_a_handle_in_a_credit_row_is_not_retired_vocabulary(self):
+        text = "### Thanks to outside contributors\n\nThank you:\n\n- @canvas-friend: #12\n"
+        self.assertEqual(release.vocabulary_findings(text, "x"), [])
+        self.assertEqual(len(release.vocabulary_findings("### Added\n\n- @canvas-friend made a canvas.\n", "x")), 1)
 
 
 if __name__ == "__main__":

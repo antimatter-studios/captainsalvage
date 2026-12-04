@@ -12,6 +12,7 @@ whose subject is the pull request's title, ending in (#number).
     scripts/release.py notes-check [--strict]          flag retired words in the notes a release will say
     scripts/release.py contents [VERSION]              print the next version and what is in it
     scripts/release.py maintenance [REF]               print the entries for pull requests that write no fragment
+    scripts/release.py thanks [REF]                    print the thanks to outside contributors `prepare` would write
     scripts/release.py section VERSION                 print a version's CHANGELOG.md section
     scripts/release.py check v0.2.0                    fail unless a tag matches the files
     scripts/release.py next-rc                         print the next release candidate, such as 0.4.0-rc1
@@ -32,6 +33,14 @@ only the owner makes: name it. A release is a tag and its notes, and has no bina
 A pull request that is not a feature or a fix has no fragment, so `prepare` lists it itself, from
 git, under "Documentation" (docs) or "Maintenance" (test, chore, ci, refactor, anything else) in the
 release's section. A release of only such changes is therefore never empty.
+
+When people outside the project worked on the pull requests in a release, `prepare` ends the release's
+section with "Thanks to outside contributors": each person with the pull requests they worked on. It is
+rendered whole for everything since the last release, so `prepare --append` replaces it. A person is outside when they are not a member of the organisation and are
+not a bot, and they opened one of the release's pull requests, wrote one of its commits, appear in a
+Co-authored-by trailer on it, or opened a pull request it says it continues ("Continues #340"). It asks
+GitHub through `gh`, and refuses, before it changes anything, when any answer fails; a number GitHub
+confirms is an issue credits no one. CHANGELOG_CONTRIBUTORS=skip leaves the thanks as the section has them. `scripts/release.py thanks [REF]` prints what it would write.
 
 A release candidate, 0.4.0-rc1, is a release's content under a version that has not been
 released. The release pull request keeps VERSION at 0.4.0, and the candidate's tag points at a
@@ -98,6 +107,19 @@ SECTION_FOR_TYPE = {"feat": "Added", "fix": "Fixed", "docs": "Documentation"}
 # The sections of pull requests that write no fragment: `prepare` writes their entries from git.
 SECTIONS_WITHOUT_FRAGMENTS = ("Documentation", "Maintenance")
 MAINTENANCE_FRAGMENT = "maintenance.md"
+THANKS_HEADING = "Thanks to outside contributors"
+ORG = REPO.split("/")[0]
+CO_AUTHOR = re.compile(r"^\s*co-authored-by:.*<([^>]+)>", re.IGNORECASE | re.MULTILINE)
+NOREPLY = re.compile(r"^(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com$", re.IGNORECASE)
+# The generated thanks sit between these, so a rerun replaces only what it wrote.
+THANKS_START = "<!-- thanks:start: written by scripts/release.py prepare, which replaces it -->"
+THANKS_END = "<!-- thanks:end -->"
+THANKS_MARKER = re.compile(r"<!--\s*thanks:(start|end)\b", re.IGNORECASE)
+CREDIT_ROW = re.compile(r"^- @[A-Za-z0-9-]+(?:\[bot\])?:")
+CONTINUES = re.compile(
+    r"\b(?:continues|continuing|takes\s+over|took\s+over|supersedes|carries\s+on|rebased\s+from)\s+(?:pull\s+request\s+)?#(\d+)",
+    re.IGNORECASE,
+)
 SUBJECT = re.compile(r"^(?:(?P<type>[a-z]+)(?P<scope>\([^)]*\))?(?P<breaking>!)?:\s*)?(?P<title>.+?)\s*\(#(?P<number>\d+)\)$")
 LEVEL_MAJOR = 3
 LEVEL_MINOR = 2
@@ -158,10 +180,28 @@ def render_notes(pulls, repo=REPO):
     return "\n".join(blocks)
 
 
+SECTION_HEADING = re.compile(r"^##[ \t]+(.+)$")
+LINK_DEFINITION = re.compile(r"^\[[^\]]+\]:\s")
+
+
+def section_spans(lines):
+    """Every `##` section as (its heading's line, the line after it ends). One rule for every reader: a
+    section ends at the next `##` heading, or where the link definitions that close the file begin. A link
+    definition inside a section, with more of the section after it, is part of the section."""
+    tail = len(lines)
+    while tail and (not lines[tail - 1].strip() or LINK_DEFINITION.match(lines[tail - 1])):
+        tail -= 1
+    if not any(LINK_DEFINITION.match(line) for line in lines[tail:]):
+        tail = len(lines)
+    heads = [i for i, line in enumerate(lines[:tail]) if SECTION_HEADING.match(line)]
+    return [(head, heads[k + 1] if k + 1 < len(heads) else tail) for k, head in enumerate(heads)]
+
+
 def split_sections(text):
     """The changelog's version sections, as (heading, body), in file order."""
-    found = re.split(r"^## (.+)$", text, flags=re.MULTILINE)
-    return [(found[i].strip(), found[i + 1].strip()) for i in range(1, len(found) - 1, 2)]
+    lines = text.split("\n")
+    return [(SECTION_HEADING.match(lines[head])[1].strip(), "\n".join(lines[head + 1:end]).strip())
+            for head, end in section_spans(lines)]
 
 
 def join_changelog(sections):
@@ -289,6 +329,260 @@ def maintenance_fragment(subjects, repo=REPO):
     pulls = [parse_subject(subject) for subject in subjects]
     pulls = [pull for pull in pulls if pull and pull["section"] in SECTIONS_WITHOUT_FRAGMENTS]
     return render_notes(pulls, repo) if pulls else ""
+
+
+class NotFound(SystemExit):
+    """GitHub's 404 for a path. Only a pull request's number may be missing, and only when it is an issue."""
+
+
+def gh_api(path):
+    """One GitHub API path through gh, every page of it: a list's pages joined into one list, and an
+    object's pages as a list of them. Any failure stops the release; a 404 is NotFound."""
+    done = subprocess.run(["gh", "api", "--paginate", path], capture_output=True, text=True)
+    if done.returncode != 0:
+        kind = NotFound if "HTTP 404" in done.stderr else SystemExit
+        raise kind(f"Could not ask GitHub for {path}: {done.stderr.strip()}\n"
+                   "CHANGELOG_CONTRIBUTORS=skip leaves the thanks to outside contributors out.")
+    decoder, text, at, pages = json.JSONDecoder(), done.stdout.strip(), 0, []
+    while at < len(text):
+        page, at = decoder.raw_decode(text, at)
+        pages.append(page)
+        while at < len(text) and text[at].isspace():
+            at += 1
+    if not pages:
+        raise SystemExit(f"GitHub said nothing for {path}.")
+    if len(pages) == 1:
+        return pages[0]
+    if all(isinstance(page, list) for page in pages):
+        return [item for page in pages for item in page]
+    return pages
+
+
+def pull_or_issue(api, repo, number):
+    """A pull request, or None when GitHub's issues endpoint confirms the number is an issue. A number
+    that is neither stops the release, like any other failure."""
+    try:
+        return api(f"repos/{repo}/pulls/{number}")
+    except NotFound:
+        try:
+            issue = api(f"repos/{repo}/issues/{number}")
+        except NotFound:
+            raise SystemExit(f"#{number} is neither a pull request nor an issue on GitHub.")
+        if issue.get("pull_request") is not None:
+            raise SystemExit(f"GitHub lists #{number} as a pull request but would not return it.")
+        return None
+
+
+def pull_commits(api, repo, number, pull):
+    """A pull request's commits. GitHub's list stops at 250, so one that fills it is read whole by
+    comparing the pull request's base with its head. The comparison is trusted only when it is that pull
+    request's commits: as many as GitHub says it has, ending at its head, and starting with the ones the
+    list gave, in order. A force-push between the requests, or a base that has taken some of them,
+    stops the release rather than credit other commits."""
+    count = pull.get("commits")
+    if not isinstance(count, int):
+        raise SystemExit(f"GitHub did not say how many commits #{number} has.")
+    listed = api(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    # The list is the whole pull request only when it has every commit GitHub counts; past 250 it must be
+    # full, since it is the start the comparison is held to.
+    if count < 250:
+        if len(listed) != count:
+            raise SystemExit(f"GitHub listed {len(listed)} of #{number}'s {count} commits; ask again once it has settled.")
+        return listed
+    if len(listed) != 250:
+        raise SystemExit(f"GitHub listed {len(listed)} of #{number}'s {count} commits, not the first 250.")
+    pages = api(f"repos/{repo}/compare/{pull['base']['sha']}...{pull['head']['sha']}?per_page=100")
+    pages = pages if isinstance(pages, list) else [pages]
+    commits = [commit for page in pages for commit in page["commits"]]
+    if not (len(commits) == count == pages[0].get("total_commits")
+            and commits[-1]["sha"] == pull["head"]["sha"]
+            and [c["sha"] for c in commits[:len(listed)]] == [c["sha"] for c in listed]):
+        raise SystemExit(f"GitHub's comparison for #{number} ({len(commits)} commits) is not the pull "
+                         f"request's own {count} commits; ask again once it has settled.")
+    return commits
+
+
+def outside_contributors(commits, api=None, org=ORG, repo=REPO, inside=()):
+    """Who outside the organisation worked on these squash commits' pull requests, as
+    [(login, [(number, [continued numbers]), ...])], in order of first pull request, one entry per person
+    whatever the case of their login, spelt as GitHub spells it. `commits` are (subject, body) pairs.
+    Members, bots and noreply@ tool addresses are left out, and so is a Co-authored-by address no login is
+    known for, with a warning: membership cannot be told from a name. An issue's number credits no one."""
+    trailers = {}
+    for subject, body in commits:
+        pull = parse_subject(subject)
+        if pull:
+            trailers.setdefault(pull["number"], []).extend(CO_AUTHOR.findall(body))
+    if not trailers:
+        return []
+    api = api or gh_api
+    members = {member["login"].lower() for member in api(f"orgs/{org}/members")}
+    members |= {login.lower() for login in inside}
+    found, continued, logins_by_email, spelling = {}, {}, {}, {}
+    for number in sorted(trailers):
+        pull = pull_or_issue(api, repo, number)
+        if pull is None:
+            print(f"#{number} is an issue, not a pull request; nobody is thanked for it", file=sys.stderr)
+            continue
+        logins = [pull["user"]["login"]]
+        emails = list(trailers[number])
+        for commit in pull_commits(api, repo, number, pull):
+            if commit.get("author") and commit["author"].get("login"):
+                logins.append(commit["author"]["login"])
+                logins_by_email[commit["commit"]["author"]["email"].lower()] = commit["author"]["login"]
+            emails.extend(CO_AUTHOR.findall(commit["commit"]["message"]))
+        for match in dict.fromkeys(int(m) for m in CONTINUES.findall(pull.get("body") or "")):
+            earlier = pull_or_issue(api, repo, match) if match != number else None
+            if earlier:    # "continues #451" may name an issue, which credits no one
+                continued.setdefault(number, []).append(match)
+                logins.append(earlier["user"]["login"])
+        for login in logins:
+            spelling[login.lower()] = login
+        found[number] = logins + emails
+    credit = {}
+    for number, names in found.items():
+        for name in names:
+            login = name
+            if "@" in name:
+                noreply = NOREPLY.match(name)
+                if noreply:
+                    login = noreply[1]
+                elif name.lower() in logins_by_email:
+                    login = logins_by_email[name.lower()]
+                elif name.lower().startswith(("noreply@", "no-reply@")):
+                    continue
+                else:
+                    print(f"#{number}: a Co-authored-by of <{name}> has no GitHub login; not credited", file=sys.stderr)
+                    continue
+            key = login.lower()
+            if key.endswith("[bot]") or key in members:
+                continue
+            spelling.setdefault(key, login)
+            pulls = credit.setdefault(key, [])
+            if all(existing != number for existing, _ in pulls):
+                pulls.append((number, continued.get(number, [])))
+    return [(spelling[key], pulls) for key, pulls in credit.items()]
+
+
+def thanks_fragment(contributors):
+    """The `### Thanks to outside contributors` block, or empty when there is no one to thank."""
+    if not contributors:
+        return ""
+    lines = [f"### {THANKS_HEADING}", "",
+             "Thank you to the people outside the project for their work on these pull requests:", ""]
+    for login, pulls in contributors:
+        work = ", ".join(f"#{n}" + (f" (continuing {', '.join(f'#{was}' for was in earlier)})" if earlier else "")
+                         for n, earlier in pulls)
+        lines.append(f"- @{login}: {work}")
+    return "\n".join(lines) + "\n"
+
+
+def commits_since(tag, ref="HEAD"):
+    """The squash commits since a tag, as (subject, body)."""
+    span = f"{tag}..{ref}" if tag else ref
+    # Not through git(): Python counts these separators as whitespace, and git() strips it.
+    text = subprocess.run(["git", "log", "--first-parent", "--format=%x1e%s%x1f%b", span],
+                          cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return [tuple(record.split("\x1f", 1)) for record in text.split("\x1e") if "\x1f" in record]
+
+
+def approved_thanks(path):
+    """A thanks block from a file, as `thanks` printed it, or a refusal before anything changes: the
+    heading, then prose, and at least one `- @login: #N` row, with no other heading and no marker."""
+    text = path.read_text() if path.is_file() else ""
+    lines = text.splitlines()
+    problem = None
+    if not lines or lines[0] != f"### {THANKS_HEADING}":
+        problem = f"does not start with `### {THANKS_HEADING}`"
+    elif not any(CREDIT_ROW.match(line) for line in lines):
+        problem = "names no one: it has no `- @login: #N` row"
+    elif any(line.startswith("#") for line in lines[1:]):
+        problem = "has a heading of its own after the thanks"
+    elif any(thanks_marker(line) for line in lines):
+        problem = "carries a thanks marker, which only `prepare` writes"
+    if problem:
+        raise SystemExit(f"{path} is not a thanks block: it {problem}. Pass the file `thanks` printed, "
+                         "or --no-thanks when the approved list thanks no one.")
+    return text
+
+
+def release_thanks(tag, ref="HEAD"):
+    """The thanks for everything since the last release, or None when CHANGELOG_CONTRIBUTORS=skip."""
+    if os.environ.get("CHANGELOG_CONTRIBUTORS") == "skip":
+        return None
+    return thanks_fragment(outside_contributors(commits_since(tag, ref)))
+
+
+def is_version_heading(line, version):
+    """Whether a line is VERSION's `##` heading, read the way changelog-gather.sh reads one: `##`, any
+    space or tab, then the version with or without `[` and `v`, up to a bracket or a space."""
+    match = re.match(r"^##[ \t\r\f\v]+(.*)$", line)
+    return bool(match) and re.split(r"[\[\]\s]", match[1].removeprefix("[").removeprefix("v"))[0] == version
+
+
+def version_section(lines, version):
+    """The lines a version's section spans, (its heading, the line after it ends), or None, by the one rule
+    section_spans keeps for every reader."""
+    return next(((head, end) for head, end in section_spans(lines) if is_version_heading(lines[head], version)), None)
+
+
+def thanks_marker(line):
+    """"start" or "end" for a line that is a thanks marker, however it is spaced or worded after
+    `thanks:start` or `thanks:end`, else None."""
+    match = THANKS_MARKER.search(line)
+    return match[1].lower() if match else None
+
+
+def thanks_markers(body, version):
+    """The generated thanks' (start, end) line pairs in a section's lines. A marker without its partner
+    is refused: replacing up to the section's end would take entries written by hand with it."""
+    pairs, start = [], None
+    for i, line in enumerate(body):
+        kind = thanks_marker(line)
+        if kind == "start" and start is None:
+            start = i
+        elif kind == "end" and start is not None:
+            pairs.append((start, i))
+            start = None
+        elif kind:
+            raise SystemExit(f"The {version} section of CHANGELOG.md has a thanks marker without its partner "
+                             f"(line {i + 1} of the section): pair {THANKS_START!r} with {THANKS_END!r}, or remove it.")
+    if start is not None:
+        raise SystemExit(f"The {version} section of CHANGELOG.md opens the generated thanks and never closes them: "
+                         f"add {THANKS_END!r} where they end, or remove {THANKS_START!r}.")
+    return pairs
+
+
+def generated_thanks(text, version):
+    """The generated thanks in a version's section, without their markers, or empty."""
+    lines = text.split("\n")
+    span = version_section(lines, version)
+    body = lines[span[0] + 1:span[1]] if span else []
+    pairs = thanks_markers(body, version)
+    if not pairs:
+        return ""
+    at, after = pairs[0]
+    return "\n".join(body[at + 1:after]) + "\n"
+
+
+def with_thanks(text, version, thanks):
+    """CHANGELOG.md with a version's generated thanks, the lines between THANKS_START and THANKS_END,
+    replaced by `thanks` rendered for the whole release, at the end of its section; none when `thanks` is
+    empty. Everything else in the section, thanks written by hand among it, is left alone."""
+    lines = text.split("\n")
+    span = version_section(lines, version)
+    if span is None:
+        raise SystemExit(f"CHANGELOG.md has no section for {version} to thank anyone in.")
+    start, end = span
+    body = lines[start + 1:end]
+    for at, last in reversed(thanks_markers(body, version)):
+        body = body[:at] + body[last + 1:]
+    while body and not body[-1].strip():
+        body.pop()
+    if thanks:
+        body += ["", THANKS_START, *thanks.rstrip("\n").split("\n"), THANKS_END]
+    tail = ["", *lines[end:]] if end < len(lines) else [""]    # a blank line, or the file's last newline
+    return "\n".join(lines[:start + 1] + body + tail)
 
 
 def next_version(manifest, latest_tag, subjects):
@@ -427,13 +721,22 @@ def command_maintenance(args):
     print(maintenance_fragment(version_at(args.ref)[2]), end="")
 
 
+def command_thanks(args):
+    """Prints the thanks `prepare` would write, going by what is committed at a ref since its last release."""
+    done = subprocess.run(
+        ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "--exclude", NOT_A_RELEASE, args.ref],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    print(release_thanks(done.stdout.strip() if done.returncode == 0 else None, args.ref) or "", end="")
+
+
 def command_section(args):
     version = args.version.removeprefix("v")
-    for heading, body in read_sections():
-        if heading.startswith(f"[{version}]"):
-            print(body)
-            return
-    raise SystemExit(f"CHANGELOG.md has no section for {version}")
+    lines = CHANGELOG.read_text().split("\n") if CHANGELOG.exists() else []
+    span = version_section(lines, version)
+    if span is None:
+        raise SystemExit(f"CHANGELOG.md has no section for {version}")
+    print("\n".join(lines[span[0] + 1:span[1]]).strip())
 
 
 def command_version(_):
@@ -509,14 +812,72 @@ def command_prepare(args):
     # The pull requests that write no fragment are listed from git, in a fragment of their own that
     # the gathering takes with the rest and deletes.
     extra = maintenance_fragment(subjects_since(latest_tag()))
-    path = ROOT / FRAGMENTS / MAINTENANCE_FRAGMENT
+    # The people outside the project who worked on the release, asked of GitHub before anything changes.
+    # Not a fragment: it is rendered whole for the release, after the gathering, so `--append` replaces
+    # it instead of adding to it, and a fragment of that name is never touched.
+    # A thanks file is the block create-release showed and the owner approved: it is written as it is, and
+    # GitHub is not asked again, so what goes out is what was approved.
+    # --no-thanks is that list thanking no one.
+    thanks_file = getattr(args, "thanks_file", None)
+    if getattr(args, "no_thanks", False):
+        thanks = ""
+    elif thanks_file:
+        thanks = approved_thanks(Path(thanks_file))
+    else:
+        thanks = release_thanks(latest_tag())
+    # CHANGELOG.md is kept as bytes, so a failure puts back exactly what was there, line endings included,
+    # and is written back with the line endings it had.
+    kept_changelog = CHANGELOG.read_bytes() if CHANGELOG.exists() else None
+    newline = "\r\n" if kept_changelog and b"\r\n" in kept_changelog else "\n"
+    before = CHANGELOG.read_text() if kept_changelog is not None else None
+    if args.append and (before is None or version_section(before.split("\n"), version) is None):
+        raise SystemExit(f"CHANGELOG.md has no section for {version} to append to. Run without --append to write one")
+    # The generated thanks live only in CHANGELOG.md, so a fragment that carries one of their markers would
+    # be gathered into the section and break the pairing there: it is refused before anything is written.
+    fragments_dir = ROOT / FRAGMENTS
+    for fragment in sorted(fragments_dir.glob("*.md")) if fragments_dir.is_dir() else []:
+        if fragment.name != "README.md":
+            for number, line in enumerate(fragment.read_text().splitlines(), 1):
+                if thanks_marker(line):
+                    raise SystemExit(f"{FRAGMENTS}/{fragment.name}:{number} carries a thanks marker, which only "
+                                     "`prepare` writes, in CHANGELOG.md. Remove it from the fragment.")
+    # The gathering appends a heading's new entries after whatever ends that heading, so the generated
+    # thanks are lifted out of the section first: a new entry cannot land inside them. They go back after,
+    # rendered afresh, or as they were when the lookup is skipped. Unpaired markers are refused here.
+    lifted = generated_thanks(before, version) if before is not None else ""
+    # What the gathering may change, kept so that a failed one leaves everything as it was: CHANGELOG.md,
+    # the fragments it deletes, and the index it stages their deletion in.
+    index = Path(git("rev-parse", "--path-format=absolute", "--git-path", "index"))
+    kept_index = index.read_bytes() if index.exists() else None
+    kept_fragments = {path: path.read_bytes() for path in fragments_dir.glob("*.md")} if fragments_dir.is_dir() else {}
+    # A fragment of the same name written by hand is a fragment like any other: this one takes a free name,
+    # and a failed gathering removes only what this run wrote.
+    created = None
     if extra:
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(extra)
+        fragments_dir.mkdir(exist_ok=True)
+        stem, suffix, n = Path(MAINTENANCE_FRAGMENT).stem, Path(MAINTENANCE_FRAGMENT).suffix, 0
+        created = fragments_dir / MAINTENANCE_FRAGMENT
+        while created.exists():
+            n += 1
+            created = fragments_dir / f"{stem}-{n}{suffix}"
+        created.write_text(extra)
+    if lifted:
+        CHANGELOG.write_text(with_thanks(before, version, ""), newline=newline)
     done = subprocess.run(gather, cwd=ROOT)
     if done.returncode != 0:
-        path.unlink(missing_ok=True)
+        if created:
+            created.unlink(missing_ok=True)
+        if kept_changelog is not None:
+            CHANGELOG.write_bytes(kept_changelog)
+        for path, data in kept_fragments.items():
+            if not path.exists() or path.read_bytes() != data:
+                path.write_bytes(data)
+        if kept_index is not None:
+            index.write_bytes(kept_index)
         raise SystemExit(done.returncode)
+    block = thanks if thanks is not None else lifted
+    if thanks is not None or lifted:
+        CHANGELOG.write_text(with_thanks(CHANGELOG.read_text(), version, block), newline=newline)
     write_readme()
     write_versions(version)
     write_licenses()
@@ -531,6 +892,8 @@ def vocabulary_findings(text, source, first_line=1):
     lines = []  # (number, line, section, entry)
     entry_text = {}
     for number, line in enumerate(text.splitlines(), first_line):
+        if section == THANKS_HEADING:
+            line = CREDIT_ROW.sub("- ", line)    # a person's handle is theirs, not the product's words
         heading = re.match(r"^###\s+(.+?)\s*$", line)
         if heading or re.match(r"^##\s", line):
             section = heading[1] if heading else None
@@ -558,12 +921,10 @@ def changelog_section_lines(version):
     if not CHANGELOG.exists():
         return None
     lines = CHANGELOG.read_text().splitlines()
-    heading = re.compile(rf"^##\s+\[?v?{re.escape(version)}[\]\s]")
-    for start, line in enumerate(lines):
-        if heading.match(line):
-            end = next((n for n in range(start + 1, len(lines)) if re.match(r"^##\s", lines[n])), len(lines))
-            return start + 1, "\n".join(lines[start:end])
-    return None
+    span = version_section(lines, version)
+    if span is None:
+        return None
+    return span[0] + 1, "\n".join(lines[span[0]:span[1]])
 
 
 def fragments_in(ref):
@@ -738,6 +1099,11 @@ def main():
     prepare.add_argument("version", nargs="?")
     prepare.add_argument("--append", action="store_true",
                          help="Add the remaining fragments to the version's existing section.")
+    approved = prepare.add_mutually_exclusive_group()
+    approved.add_argument("--thanks-file",
+                          help="Write this approved thanks block, as `thanks` printed it, instead of asking GitHub.")
+    approved.add_argument("--no-thanks", action="store_true",
+                          help="The approved list thanks no one: write no thanks, and do not ask GitHub.")
     prepare.set_defaults(run=command_prepare)
     notes_check = commands.add_parser("notes-check")
     notes_check.add_argument("--version", help="The release whose changelog section is read. Default: VERSION's.")
@@ -753,6 +1119,9 @@ def main():
     maintenance = commands.add_parser("maintenance")
     maintenance.add_argument("ref", nargs="?", default="origin/main")
     maintenance.set_defaults(run=command_maintenance)
+    thanks = commands.add_parser("thanks")
+    thanks.add_argument("ref", nargs="?", default="HEAD")
+    thanks.set_defaults(run=command_thanks)
     section = commands.add_parser("section")
     section.add_argument("version")
     section.set_defaults(run=command_section)
