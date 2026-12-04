@@ -71,6 +71,8 @@ where
     <V as PrimitiveAPI>::Adapter: SalvageAdapter,
 {
     volume: V,
+    /// What `adapter` made, once it was needed.
+    adapter: std::sync::OnceLock<<V as PrimitiveAPI>::Adapter>,
 }
 
 type Detail<V> = <<V as PrimitiveAPI>::Adapter as SalvageAdapter>::Detail;
@@ -84,17 +86,33 @@ where
     /// Opens the volume with its live file namespace.
     pub(crate) fn open(source: <V as OpenVolume>::Source) -> Result<Self> {
         let volume = V::open(source).map_err(|error| anyhow!("{error}"))?;
-        Ok(Self { volume })
+        Ok(Self {
+            volume,
+            adapter: std::sync::OnceLock::new(),
+        })
     }
 
     /// Opens the volume with only what salvage needs, so damage below the geometry does not refuse it.
     pub fn open_for_salvage(source: <V as OpenVolume>::Source) -> Result<Self> {
         let volume = V::open_for_salvage(source).map_err(|error| anyhow!("{error}"))?;
-        Ok(Self { volume })
+        Ok(Self {
+            volume,
+            adapter: std::sync::OnceLock::new(),
+        })
     }
 
     pub fn volume(&self) -> &V {
         &self.volume
+    }
+
+    /// The salvage verbs, made once for this volume. A driver may keep what it read of the volume in them (ext4 keeps the
+    /// names its directories give), and one made for each call would read all of it again each time.
+    pub(crate) fn adapter(&self) -> Result<&<V as PrimitiveAPI>::Adapter> {
+        if let Some(adapter) = self.adapter.get() {
+            return Ok(adapter);
+        }
+        let adapter = self.volume.adapter()?;
+        Ok(self.adapter.get_or_init(|| adapter))
     }
 
     /// The format's name, as the driver gives it: `fat32`, `exfat`, `ntfs`, `ext4`.

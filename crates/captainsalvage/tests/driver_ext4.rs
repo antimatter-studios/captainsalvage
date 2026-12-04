@@ -205,3 +205,42 @@ fn the_support_table_comes_from_what_the_driver_lacks() {
         captainsalvage::filesystem::Claims::Driver
     );
 }
+
+#[test]
+fn a_scan_reads_the_directories_once_and_not_again_for_every_cluster() {
+    use captainsalvage::scan::{run_scan, ScanOptions};
+    use captainsalvage::source::BlockSource;
+    use captainsalvage::workspace::Workspace;
+    use std::sync::atomic::AtomicBool;
+    let device = Arc::new(formatted_device(FsFlavor::Ext4, 4096));
+    let filesystem = Filesystem::mount(device.clone()).unwrap();
+    filesystem.apply_mkdir("/folder", 0o755).unwrap();
+    filesystem.apply_create("/folder/file.txt", 0o644).unwrap();
+    drop(filesystem);
+    let image = device.0.lock().unwrap().clone();
+    let size = image.len() as u64;
+    let source = Arc::new(MemorySource::new(image));
+    let volume = Volume::open(source.clone()).unwrap();
+    let path = std::env::temp_dir().join(format!(
+        "captainsalvage-ext4-scan-reads-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&path);
+    let workspace = Workspace::at(&path).unwrap();
+    let before = source.read_stats().bytes;
+    run_scan(
+        &volume,
+        &workspace,
+        ScanOptions { chunk_clusters: 64 },
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let read = source.read_stats().bytes - before;
+    std::fs::remove_dir_all(&path).unwrap();
+    println!("a scan of {size} bytes read {read}");
+    assert!(
+        read < 12 * size,
+        "a scan of {size} bytes read {read}: the driver's names were read again for each cluster"
+    );
+}
