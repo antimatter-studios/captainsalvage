@@ -977,6 +977,36 @@ class Prepare(Project):
         self.assertIn("- @outside-helper: #20", section)
         self.assertNotIn("someone-else", section)
 
+    def test_a_thanks_file_that_is_not_a_thanks_block_is_refused_before_anything_changes(self):
+        self.credited((20, "helper"))
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        changelog = release.CHANGELOG.read_bytes()
+        wrong = self.root.parent / "wrong-thanks.md"
+        self.addCleanup(wrong.unlink, True)
+        for text in ("", "# A README\n\nSome words.\n", "### Thanks to outside contributors\n\nNo one listed.\n",
+                     "### Thanks to outside contributors\n\n- @a: #1\n\n### Added\n\n- **Smuggled.** In.\n",
+                     "### Thanks to outside contributors\n\n- @a: #1\n<!-- thanks:end -->\n"):
+            wrong.write_text(text)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.refused(release.command_prepare,
+                             argparse.Namespace(version="0.5.0", append=False, thanks_file=str(wrong)))
+            self.assertEqual(release.CHANGELOG.read_bytes(), changelog, text)
+            self.assertTrue((self.root / "changelog.d/feat-x.md").exists(), text)
+
+    def test_no_thanks_means_the_approved_list_thanked_no_one(self):
+        gh = self.credited((20, "helper"))
+        gh.fail("orgs/antimatter-studios/members")
+        self.tag_release()
+        self.fragment("feat-x.md", "### Added\n\n- **X.** Y.\n")
+        self.commit("feat: x (#20)")
+        with contextlib.redirect_stdout(io.StringIO()):
+            release.command_prepare(argparse.Namespace(version="0.5.0", append=False, thanks_file=None, no_thanks=True))
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- **X.** Y.", section)
+        self.assertNotIn("Thanks to outside contributors", section)
+
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
         self.tag_release()

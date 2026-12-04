@@ -118,6 +118,13 @@ run() {
     echo $?
 }
 said() { cat "$BASE/out" "$BASE/err" | grep -c -- "$1"; }
+# The digest a preview printed: what a cut is approved for.
+digest() { sed -n 's/^Contents digest: //p' "$BASE/out"; }
+# A cut, approved for exactly what its dry run showed.
+cut() {
+    run --dry-run "$@" >/dev/null
+    run "$@" --contents-approved="$(digest)"
+}
 
 # A feature raises the minor. A dry run shows it all and changes nothing.
 start
@@ -140,7 +147,7 @@ check "early tag refused" "$(run --tag v0.2.0 --contents-approved)" 1
 check "early tag makes no tag" "$(git tag -l v0.2.0 | wc -l | tr -d ' ')" 0
 
 # The cut itself.
-check "cut works" "$(run --contents-approved)" 0
+check "cut works" "$(cut)" 0
 check "cut is on its branch" "$(git symbolic-ref --short HEAD)" release/v0.2.0
 check "cut commit" "$(git log -1 --format=%s)" "chore(release): v0.2.0"
 check "changelog has the section" "$(grep -c '^## \[0.2.0\]' CHANGELOG.md)" 1
@@ -215,7 +222,7 @@ fi
 
 # A second cut while that branch exists is refused.
 git switch -q main
-check "second cut refused" "$(run --contents-approved)" 1
+check "second cut refused" "$(cut)" 1
 
 # Once merged, the tag stage stops for its own yes, then tags and pushes.
 git push -q origin release/v0.2.0:main
@@ -284,7 +291,7 @@ check "the release itself stays" "$(git ls-remote origin 'refs/tags/v0.2.0' | wc
 start
 merged "feat: a new thing (#2)" new-thing
 rmdir node_modules
-check "a cut without node_modules is refused" "$(run --contents-approved)" 1
+check "a cut without node_modules is refused" "$(cut)" 1
 check "it says to run npm ci" "$(said 'Run: npm ci')" 1
 check "it made no branch" "$(git branch --list 'release/*' | wc -l | tr -d ' ')" 0
 check "it stayed on main" "$(git symbolic-ref --short HEAD)" main
@@ -295,7 +302,7 @@ check "even a dry run says so" "$(run --dry-run)" 1
 start
 merged "feat: a new thing (#2)" new-thing
 touch licenses.fail
-check "a failing license list fails the cut" "$(run --contents-approved)" 1
+check "a failing license list fails the cut" "$(cut)" 1
 check "it says the release is not made" "$(said 'preparing the release failed')" 1
 check "it is back on main" "$(git symbolic-ref --short HEAD)" main
 check "the release branch is gone" "$(git branch --list 'release/*' | wc -l | tr -d ' ')" 0
@@ -310,19 +317,19 @@ printf '### Changed\n\n- **The canvas is now a Disk Rebuild.** Same thing.\n' >c
 git add changelog.d/rename.md
 git commit -q -m "feat: rename it (#2)"
 git push -q origin main
-check "a retired word is refused" "$(run --contents-approved)" 1
+check "a retired word is refused" "$(cut)" 1
 check "it names the word and the file" "$(said 'changelog.d/rename.md:3: "canvas" outside Removed')" 1
 check "it says how to allow it" "$(said -- '--allow-vocabulary')" 1
 check "it made no branch for it" "$(git branch --list 'release/*' | wc -l | tr -d ' ')" 0
 check "a dry run is refused too" "$(run --dry-run)" 1
-check "allowing the vocabulary lets it through" "$(run --contents-approved --allow-vocabulary)" 0
+check "allowing the vocabulary lets it through" "$(cut --allow-vocabulary)" 0
 check "it cut the release" "$(git symbolic-ref --short HEAD)" release/v0.2.0
 start
 printf '### Removed\n\n- **The canvas and the basket are gone.** Use a Disk Rebuild and the treasure list.\n' >changelog.d/gone.md
 git add changelog.d/gone.md
 git commit -q -m "feat: remove the old names (#2)"
 git push -q origin main
-check "Removed may name retired words" "$(run --contents-approved)" 0
+check "Removed may name retired words" "$(cut)" 0
 check "a Removed entry cuts the release" "$(git symbolic-ref --short HEAD)" release/v0.2.0
 
 # An entry that says it is a rename may name the old word.
@@ -331,25 +338,25 @@ printf '### Changed\n\n- **"Canvas" is now called "Disk Rebuild".** Same thing.\
 git add changelog.d/renamed.md
 git commit -q -m "feat: rename it (#2)"
 git push -q origin main
-check "a rename may name the old word" "$(run --contents-approved)" 0
+check "a rename may name the old word" "$(cut)" 0
 
 # A fix raises the patch.
 start
 merged "fix: a repair (#2)" a-repair Fixed
-run --contents-approved >/dev/null
+cut >/dev/null
 check "a fix is a patch" "$(git symbolic-ref --short HEAD)" release/v0.1.1
 
 # A feature beats a fix.
 start
 merged "fix: a repair (#2)" a-repair Fixed
 merged "feat: a new thing (#3)" new-thing
-run --contents-approved >/dev/null
+cut >/dev/null
 check "a feature beats a fix" "$(git symbolic-ref --short HEAD)" release/v0.2.0
 
 # A version can be named, and that is the way to 1.0.0.
 start
 merged "feat: a new thing (#2)" new-thing
-run 1.0.0 --contents-approved >/dev/null
+cut 1.0.0 >/dev/null
 check "a named version" "$(git symbolic-ref --short HEAD)" release/v1.0.0
 
 # Every merged pull request is released: one that is not a feature or a fix is a patch, and says
@@ -359,14 +366,14 @@ merged "docs: some words (#2)"
 check "a documentation change is a dry run" "$(run --dry-run)" 0
 check "it is a patch" "$(said 'Release v0.1.1')" 1
 check "it lists the pull request" "$(said 'Some words')" 1
-run --contents-approved >/dev/null
+cut >/dev/null
 check "a documentation change is a patch release" "$(git symbolic-ref --short HEAD)" release/v0.1.1
 check "its notes have a Documentation section" "$(git show HEAD:CHANGELOG.md | grep -c '^### Documentation')" 1
 
 start
 merged "test: an oracle for the reader (#2)"
 merged "chore: tidy the scripts (#3)"
-run --contents-approved >/dev/null
+cut >/dev/null
 check "tests and chores are a patch release" "$(git symbolic-ref --short HEAD)" release/v0.1.1
 check "its notes have a Maintenance section" "$(git show HEAD:CHANGELOG.md | grep -c '^### Maintenance')" 1
 check "it says the test" "$(git show HEAD:CHANGELOG.md | grep -c 'An oracle for the reader')" 1
@@ -377,27 +384,27 @@ check "no maintenance file is left" "$([ -e changelog.d/maintenance.md ] && echo
 start
 merged "test: a check (#2)"
 merged "feat: a new thing (#3)" new-thing
-run --contents-approved >/dev/null
+cut >/dev/null
 check "a feature beats a test" "$(git symbolic-ref --short HEAD)" release/v0.2.0
 
 # Nothing that needs releasing: a commit that came from no pull request.
 start
 git commit -q --allow-empty -m "chore: pushed straight to main"
 git push -q origin main
-check "nothing to release is refused" "$(run --contents-approved)" 1
+check "nothing to release is refused" "$(cut)" 1
 check "it says why" "$(said 'Nothing to release')" 1
 
 # A release with no entries has nothing to say.
 start
 merged "feat: forgot the entry (#2)"
-check "no fragments is refused" "$(run --contents-approved)" 1
+check "no fragments is refused" "$(cut)" 1
 check "it says so" "$(said 'no fragments')" 1
 
 # Uncommitted work would not be in the release.
 start
 merged "feat: a new thing (#2)" new-thing
 echo more >>work.txt
-check "a dirty tree is refused" "$(run --contents-approved)" 1
+check "a dirty tree is refused" "$(cut)" 1
 check "it says so too" "$(said 'uncommitted')" 1
 git checkout -q -- work.txt
 
@@ -408,13 +415,13 @@ printf 'not a fragment\n' >changelog.d/broken.md
 git add changelog.d/broken.md
 git commit -q -m "chore: broke it"
 git push -q origin main
-check "a malformed fragment is refused" "$(run --contents-approved)" 1
+check "a malformed fragment is refused" "$(cut)" 1
 check "it names the check" "$(said 'malformed')" 1
 
 # A release branch, as a cut leaves it, for the candidates that follow.
 start
 merged "feat: a new thing (#2)" new-thing
-run --contents-approved >/dev/null
+cut >/dev/null
 branch_head="$(git rev-parse HEAD)"
 check "the first candidate works" "$(run --rc)" 0
 # More commits on the branch make the next candidate, from the new head.
@@ -455,7 +462,7 @@ check "building leaves it clean" "$(git status --porcelain | wc -l | tr -d ' ')"
 # VERSION is plain X.Y.Z on it and its head is pushed, so it is cut like a release branch.
 start
 merged "feat: a new thing (#2)" new-thing
-run --contents-approved >/dev/null
+cut >/dev/null
 git switch -q -c integration/rc-v0.2.0
 integration_head="$(git rev-parse HEAD)"
 git push -q origin integration/rc-v0.2.0
@@ -509,23 +516,70 @@ thanked() {
     FAKE_API="$GHAPI/api" PATH="$GHAPI/bin:$BIN:$PATH" scripts/create-release "$@" </dev/null >"$BASE/out" 2>"$BASE/err"
     echo $?
 }
+thanked_cut() {
+    thanked --dry-run "$@" >/dev/null
+    thanked "$@" --contents-approved="$(digest)"
+}
 start
 merged "feat: recover another file type (#2)" another-type
 check "a dry run with an outside contributor works" "$(thanked --dry-run)" 0
 check "the preview thanks them, with their pull request" "$(said '  - @outside-helper: #2')" 1
 check "the preview says it is a thanks" "$(said 'Thanks to outside contributors')" 1
+thanked --dry-run >/dev/null
+shown="$(digest)"
 : >"$GH_LOG"
-check "the cut with an outside contributor works" "$(thanked --contents-approved)" 0
+check "the cut with an outside contributor works" "$(thanked --contents-approved="$shown")" 0
 check "GitHub is asked once, for the preview" "$(grep -c '^api --paginate orgs/antimatter-studios/members' "$GH_LOG")" 1
 check "the release says the approved thanks" "$(grep -c -- '- @outside-helper: #2' CHANGELOG.md)" 1
 check "the pull request carries them" "$(grep -c -- '- @outside-helper: #2' "$GH_LOG")" 1
 start
 merged "feat: recover another file type (#2)" another-type
 mv "$GHAPI/api/orgs_antimatter-studios_members.json" "$GHAPI/members.json"
-check "GitHub not answering stops the cut before it asks" "$(thanked --contents-approved)" 1
+check "GitHub not answering stops the cut before it asks" "$(thanked_cut)" 1
 check "it says the thanks could not be worked out" "$(said 'thanks to outside contributors could not')" 1
 check "nothing was cut" "$(git symbolic-ref --short HEAD)" main
 mv "$GHAPI/members.json" "$GHAPI/api/orgs_antimatter-studios_members.json"
+
+# An approval is for what the preview said. The same flag on a later run whose notes differ, here
+# because GitHub now names someone else, is refused, and nothing is cut.
+start
+merged "feat: recover another file type (#2)" another-type
+check "the preview with the first contributor works" "$(thanked --dry-run)" 0
+approved="$(digest)"
+check "the preview prints its digest" "$([ -n "$approved" ] && echo printed || echo missing)" printed
+pull2="$GHAPI/api/repos_antimatter-studios_captainsalvage_pulls_2.json"
+commits2="$GHAPI/api/repos_antimatter-studios_captainsalvage_pulls_2_commits.json"
+cp "$pull2" "$GHAPI/pull2.json"
+cp "$commits2" "$GHAPI/commits2.json"
+sed -i.bak 's/outside-helper/new-helper/' "$pull2" "$commits2"
+check "notes that differ from the approved ones are refused" "$(thanked --contents-approved="$approved")" 1
+check "it says the notes changed" "$(said 'not what was approved')" 1
+check "nothing was cut for the new notes" "$(git symbolic-ref --short HEAD)" main
+check "nobody unapproved is credited" "$(grep -c 'new-helper' CHANGELOG.md)" 0
+check "no pull request was opened" "$(grep -c 'pr create' "$GH_LOG")" 0
+cp "$GHAPI/pull2.json" "$pull2"
+cp "$GHAPI/commits2.json" "$commits2"
+rm -f "$pull2.bak" "$commits2.bak"
+
+# A release only members worked on: the approved list thanks no one, and the release says no thanks.
+start
+merged "feat: recover another file type (#2)" another-type
+cp "$pull2" "$GHAPI/pull2.json"
+cp "$commits2" "$GHAPI/commits2.json"
+sed -i.bak 's/outside-helper/christhomas/' "$pull2" "$commits2"
+check "a cut with no one outside works" "$(thanked_cut)" 0
+check "its release thanks no one" "$(grep -c 'Thanks to outside contributors' CHANGELOG.md)" 0
+cp "$GHAPI/pull2.json" "$pull2"
+cp "$GHAPI/commits2.json" "$commits2"
+rm -f "$pull2.bak" "$commits2.bak"
+
+# A cut approved without the digest of what was shown is refused, and the stop says which digest.
+start
+merged "feat: a new thing (#2)" new-thing
+check "a cut approved with no digest is refused" "$(run --contents-approved)" 2
+check "it asks for the digest" "$(said 'contents-approved=DIGEST')" 1
+check "a cut that stops for a yes names its digest" "$(run)" 3
+check "the stop gives the flag with the digest" "$(said "contents-approved=$(digest)")" 1
 
 echo "create-release: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

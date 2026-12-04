@@ -486,6 +486,26 @@ def commits_since(tag, ref="HEAD"):
     return [tuple(record.split("\x1f", 1)) for record in text.split("\x1e") if "\x1f" in record]
 
 
+def approved_thanks(path):
+    """A thanks block from a file, as `thanks` printed it, or a refusal before anything changes: the
+    heading, then prose, and at least one `- @login: #N` row, with no other heading and no marker."""
+    text = path.read_text() if path.is_file() else ""
+    lines = text.splitlines()
+    problem = None
+    if not lines or lines[0] != f"### {THANKS_HEADING}":
+        problem = f"does not start with `### {THANKS_HEADING}`"
+    elif not any(CREDIT_ROW.match(line) for line in lines):
+        problem = "names no one: it has no `- @login: #N` row"
+    elif any(line.startswith("#") for line in lines[1:]):
+        problem = "has a heading of its own after the thanks"
+    elif any(thanks_marker(line) for line in lines):
+        problem = "carries a thanks marker, which only `prepare` writes"
+    if problem:
+        raise SystemExit(f"{path} is not a thanks block: it {problem}. Pass the file `thanks` printed, "
+                         "or --no-thanks when the approved list thanks no one.")
+    return text
+
+
 def release_thanks(tag, ref="HEAD"):
     """The thanks for everything since the last release, or None when CHANGELOG_CONTRIBUTORS=skip."""
     if os.environ.get("CHANGELOG_CONTRIBUTORS") == "skip":
@@ -797,8 +817,14 @@ def command_prepare(args):
     # it instead of adding to it, and a fragment of that name is never touched.
     # A thanks file is the block create-release showed and the owner approved: it is written as it is, and
     # GitHub is not asked again, so what goes out is what was approved.
+    # --no-thanks is that list thanking no one.
     thanks_file = getattr(args, "thanks_file", None)
-    thanks = Path(thanks_file).read_text() if thanks_file else release_thanks(latest_tag())
+    if getattr(args, "no_thanks", False):
+        thanks = ""
+    elif thanks_file:
+        thanks = approved_thanks(Path(thanks_file))
+    else:
+        thanks = release_thanks(latest_tag())
     # CHANGELOG.md is kept as bytes, so a failure puts back exactly what was there, line endings included,
     # and is written back with the line endings it had.
     kept_changelog = CHANGELOG.read_bytes() if CHANGELOG.exists() else None
@@ -1073,8 +1099,11 @@ def main():
     prepare.add_argument("version", nargs="?")
     prepare.add_argument("--append", action="store_true",
                          help="Add the remaining fragments to the version's existing section.")
-    prepare.add_argument("--thanks-file",
-                         help="Write this approved thanks block, as `thanks` printed it, instead of asking GitHub.")
+    approved = prepare.add_mutually_exclusive_group()
+    approved.add_argument("--thanks-file",
+                          help="Write this approved thanks block, as `thanks` printed it, instead of asking GitHub.")
+    approved.add_argument("--no-thanks", action="store_true",
+                          help="The approved list thanks no one: write no thanks, and do not ask GitHub.")
     prepare.set_defaults(run=command_prepare)
     notes_check = commands.add_parser("notes-check")
     notes_check.add_argument("--version", help="The release whose changelog section is read. Default: VERSION's.")

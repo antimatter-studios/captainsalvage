@@ -50,7 +50,8 @@ pull request. When that has merged, `scripts/create-release --tag vX.Y.Z` tags `
 
 - Only the owner decides when to release. Do not start one unless they asked.
 - Show them the list it prints, verbatim, and wait for their answer before passing
-  `--contents-approved`.
+  `--contents-approved=DIGEST`, with the digest printed under that list. A run whose list differs is
+  refused, so the release says exactly what they approved. `--tag` takes the plain flag.
 - The tag starts the release pipeline, and the pipeline never creates a tag.
 - A bug that was introduced and fixed within the same unreleased version gets no changelog entry. No
   release ever had the bug, so the notes would announce a fix for something nobody ran. Drop the
