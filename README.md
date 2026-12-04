@@ -1267,7 +1267,7 @@ The libraries the app names itself:
 <!-- dependencies:start -->
 | Library | Version | License | Used by |
 |---|---|---|---|
-| `@tauri-apps/api` | 2.12.4 | Apache-2.0 OR MIT | window |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | window |
 | `anyhow` | 1.0.105 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
 | `block2` | 0.6.2 | MIT | captain-salvage |
 | `bzip2-rs` | 0.1.2 | MIT/Apache-2.0 | captainsalvage |
