@@ -1268,11 +1268,11 @@ The libraries the app names itself:
 | Library | Version | License | Used by |
 |---|---|---|---|
 | `@tauri-apps/api` | 2.12.4 | Apache-2.0 OR MIT | window |
-| `anyhow` | 1.0.104 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
+| `anyhow` | 1.0.105 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
 | `block2` | 0.6.2 | MIT | captain-salvage |
 | `bzip2-rs` | 0.1.2 | MIT/Apache-2.0 | captainsalvage |
 | `captainsalvage` | 0.30.5 | MIT | captain-salvage |
-| `flate2` | 1.1.10 | MIT OR Apache-2.0 | captainsalvage |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | captainsalvage |
 | `image` | 0.25.10 | MIT OR Apache-2.0 | captainsalvage |
 | `libc` | 0.2.191 | MIT OR Apache-2.0 | captainsalvage |
 | `objc2` | 0.6.5 | MIT | captain-salvage |
@@ -1297,12 +1297,12 @@ The libraries the app names itself:
 | `serde` | 1.0.229 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | captain-salvage, captainsalvage |
 | `sevenz-rust2` | 0.24.2 | Apache-2.0 | captainsalvage |
-| `sha2` | 0.11.1 | MIT OR Apache-2.0 | captainsalvage |
+| `sha2` | 0.11.3 | MIT OR Apache-2.0 | captainsalvage |
 | `tar` | 0.4.46 | MIT OR Apache-2.0 | captainsalvage |
-| `tauri` | 2.12.5 | Apache-2.0 OR MIT | captain-salvage |
+| `tauri` | 2.13.0 | Apache-2.0 OR MIT | captain-salvage |
 | `tiny_http` | 0.12.0 | MIT OR Apache-2.0 | captainsalvage |
 | `xz4rust` | 0.2.3 | MIT | captainsalvage |
-| `zip` | 9.4.1 | MIT | captainsalvage |
+| `zip` | 9.9.0 | MIT | captainsalvage |
 <!-- dependencies:end -->
 
 Run `python3 scripts/licenses.py write` after changing a dependency, to update this list and
