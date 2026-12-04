@@ -28,7 +28,6 @@ use fs_exfat::primitives::{decode_timestamp, FAT_BAD, FAT_END, FIRST_CLUSTER};
 use rusqlite::types::ValueRef;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::borrow::Cow;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1048,13 +1047,7 @@ impl Session {
             .filter(|known| known.current_hash == check.current_hash)
         {
             Some(known)
-        } else if let Some(baseline) = self.baseline_for_comparison(&check.baseline_hash) {
-            let mut changes = crate::changes::compare_volume(
-                &baseline,
-                current,
-                self.volume.limits(),
-                self.volume.geometry.last_cluster_exclusive(),
-            )?;
+        } else if let Some(mut changes) = self.compare_baseline(current, &check.baseline_hash)? {
             changes.baseline_recorded_at_millis = check.recorded_at_millis;
             changes.detected_at_millis = crate::workspace::now_millis();
             changes.affected = self.affected_by(&changes.written_clusters)?;
@@ -1071,11 +1064,25 @@ impl Session {
     }
 
     /// Reuse the already verified baseline when it was used to open this volume.
-    fn baseline_for_comparison(&self, expected: &str) -> Option<Cow<'_, StructureCopy>> {
+    fn compare_baseline(
+        &self,
+        current: &StructureCopy,
+        expected: &str,
+    ) -> Result<Option<StructureChanges>> {
         if self.structures_from_baseline && self.volume.structure_hash == expected {
-            return Some(Cow::Borrowed(&self.volume.structures));
+            return crate::changes::compare_opened_baseline(&self.volume, current).map(Some);
         }
-        self.workspace.baseline_copy().map(Cow::Owned)
+        self.workspace
+            .baseline_copy()
+            .map(|baseline| {
+                crate::changes::compare_volume(
+                    &baseline,
+                    current,
+                    self.volume.limits(),
+                    self.volume.geometry.last_cluster_exclusive(),
+                )
+            })
+            .transpose()
     }
 
     /// The found files and folders that claimed any of `clusters`, with how many of them each.
