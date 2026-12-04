@@ -911,6 +911,57 @@ class Prepare(Project):
         self.assertEqual(release.CHANGELOG.read_text(), changelog)
         self.assertEqual(sorted(path.name for path in (self.root / "changelog.d").iterdir()), ["README.md"])
 
+    def test_a_fragment_carrying_a_thanks_marker_is_refused_before_gathering(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n<!-- thanks:end -->\n")
+        self.commit("test: a check (#13)")
+        self.tag_release()
+        changelog = release.CHANGELOG.read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            message = self.refused(self.prepare, None, True)
+        self.assertIn("fix-x.md", message)
+        self.assertEqual(release.CHANGELOG.read_bytes(), changelog)
+        self.assertTrue((self.root / "changelog.d/fix-x.md").exists())
+        self.assertEqual(self.git("status", "--porcelain", "--", "changelog.d"), "")
+
+    def test_a_marker_written_a_little_differently_is_still_a_marker(self):
+        self.credited((13, "helper"))
+        changelog = self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                           "### Fixed\n\n- **Two.** Second.\n\n" + release.THANKS_START +
+                                           " \n### Maintenance\n\n- **Kept.** By hand.\n")
+        release.CHANGELOG.write_text(changelog)
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), changelog)
+        self.assertTrue((self.root / "changelog.d/fix-x.md").exists())
+
+    def test_a_failed_gather_leaves_a_crlf_changelog_byte_for_byte(self):
+        release.CHANGELOG.write_bytes(self.APPENDING.replace("\n", "\r\n").encode())
+        self.fragment("broken.md", "No heading at all.\n")
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        changelog = release.CHANGELOG.read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_bytes(), changelog)
+
+    def test_section_and_readme_end_a_section_in_the_same_place(self):
+        release.CHANGELOG.write_text(self.APPENDING.replace(
+            "### Fixed\n\n- **Two.** Second.\n",
+            "### Fixed\n\n- **Two.** Second.\n\n[guide]: https://example.com/guide\n\n- **Follow-up.** More.\n"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            release.command_section(argparse.Namespace(version="0.4.0"))
+        readme = dict(release.read_sections())["[0.4.0] — 2026-02-01"]
+        self.assertIn("- **Follow-up.** More.", out.getvalue())
+        self.assertEqual(out.getvalue().strip(), readme)
+        self.assertNotIn("[0.4.0]: https://example.com", readme)
+        self.assertNotIn("[0.4.0]: https://example.com", dict(release.read_sections())["[0.3.0] — 2026-01-01"])
+
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
         self.tag_release()

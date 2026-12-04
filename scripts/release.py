@@ -114,6 +114,7 @@ NOREPLY = re.compile(r"^(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com$", re.IGN
 # The generated thanks sit between these, so a rerun replaces only what it wrote.
 THANKS_START = "<!-- thanks:start: written by scripts/release.py prepare, which replaces it -->"
 THANKS_END = "<!-- thanks:end -->"
+THANKS_MARKER = re.compile(r"<!--\s*thanks:(start|end)\b", re.IGNORECASE)
 CREDIT_ROW = re.compile(r"^- @[A-Za-z0-9-]+(?:\[bot\])?:")
 CONTINUES = re.compile(
     r"\b(?:continues|continuing|takes\s+over|took\s+over|supersedes|carries\s+on|rebased\s+from)\s+(?:pull\s+request\s+)?#(\d+)",
@@ -179,10 +180,28 @@ def render_notes(pulls, repo=REPO):
     return "\n".join(blocks)
 
 
+SECTION_HEADING = re.compile(r"^##[ \t]+(.+)$")
+LINK_DEFINITION = re.compile(r"^\[[^\]]+\]:\s")
+
+
+def section_spans(lines):
+    """Every `##` section as (its heading's line, the line after it ends). One rule for every reader: a
+    section ends at the next `##` heading, or where the link definitions that close the file begin. A link
+    definition inside a section, with more of the section after it, is part of the section."""
+    tail = len(lines)
+    while tail and (not lines[tail - 1].strip() or LINK_DEFINITION.match(lines[tail - 1])):
+        tail -= 1
+    if not any(LINK_DEFINITION.match(line) for line in lines[tail:]):
+        tail = len(lines)
+    heads = [i for i, line in enumerate(lines[:tail]) if SECTION_HEADING.match(line)]
+    return [(head, heads[k + 1] if k + 1 < len(heads) else tail) for k, head in enumerate(heads)]
+
+
 def split_sections(text):
     """The changelog's version sections, as (heading, body), in file order."""
-    found = re.split(r"^##[ \t]+(.+)$", text, flags=re.MULTILINE)
-    return [(found[i].strip(), found[i + 1].strip()) for i in range(1, len(found) - 1, 2)]
+    lines = text.split("\n")
+    return [(SECTION_HEADING.match(lines[head])[1].strip(), "\n".join(lines[head + 1:end]).strip())
+            for head, end in section_spans(lines)]
 
 
 def join_changelog(sections):
@@ -482,14 +501,16 @@ def is_version_heading(line, version):
 
 
 def version_section(lines, version):
-    """The lines a version's section spans, (its heading, the line after it ends), or None; it ends where
-    changelog-gather.sh ends one, at the next `##` heading or link definition."""
-    start = next((i for i, line in enumerate(lines) if is_version_heading(line, version)), None)
-    if start is None:
-        return None
-    end = next((i for i in range(start + 1, len(lines))
-                if re.match(r"^##\s", lines[i]) or re.match(r"^\[[^\]]+\]:\s", lines[i])), len(lines))
-    return start, end
+    """The lines a version's section spans, (its heading, the line after it ends), or None, by the one rule
+    section_spans keeps for every reader."""
+    return next(((head, end) for head, end in section_spans(lines) if is_version_heading(lines[head], version)), None)
+
+
+def thanks_marker(line):
+    """"start" or "end" for a line that is a thanks marker, however it is spaced or worded after
+    `thanks:start` or `thanks:end`, else None."""
+    match = THANKS_MARKER.search(line)
+    return match[1].lower() if match else None
 
 
 def thanks_markers(body, version):
@@ -497,12 +518,13 @@ def thanks_markers(body, version):
     is refused: replacing up to the section's end would take entries written by hand with it."""
     pairs, start = [], None
     for i, line in enumerate(body):
-        if line == THANKS_START and start is None:
+        kind = thanks_marker(line)
+        if kind == "start" and start is None:
             start = i
-        elif line == THANKS_END and start is not None:
+        elif kind == "end" and start is not None:
             pairs.append((start, i))
             start = None
-        elif line in (THANKS_START, THANKS_END):
+        elif kind:
             raise SystemExit(f"The {version} section of CHANGELOG.md has a thanks marker without its partner "
                              f"(line {i + 1} of the section): pair {THANKS_START!r} with {THANKS_END!r}, or remove it.")
     if start is not None:
@@ -774,9 +796,22 @@ def command_prepare(args):
     # Not a fragment: it is rendered whole for the release, after the gathering, so `--append` replaces
     # it instead of adding to it, and a fragment of that name is never touched.
     thanks = release_thanks(latest_tag())
-    before = CHANGELOG.read_text() if CHANGELOG.exists() else None
+    # CHANGELOG.md is kept as bytes, so a failure puts back exactly what was there, line endings included,
+    # and is written back with the line endings it had.
+    kept_changelog = CHANGELOG.read_bytes() if CHANGELOG.exists() else None
+    newline = "\r\n" if kept_changelog and b"\r\n" in kept_changelog else "\n"
+    before = CHANGELOG.read_text() if kept_changelog is not None else None
     if args.append and (before is None or version_section(before.split("\n"), version) is None):
         raise SystemExit(f"CHANGELOG.md has no section for {version} to append to. Run without --append to write one")
+    # The generated thanks live only in CHANGELOG.md, so a fragment that carries one of their markers would
+    # be gathered into the section and break the pairing there: it is refused before anything is written.
+    fragments_dir = ROOT / FRAGMENTS
+    for fragment in sorted(fragments_dir.glob("*.md")) if fragments_dir.is_dir() else []:
+        if fragment.name != "README.md":
+            for number, line in enumerate(fragment.read_text().splitlines(), 1):
+                if thanks_marker(line):
+                    raise SystemExit(f"{FRAGMENTS}/{fragment.name}:{number} carries a thanks marker, which only "
+                                     "`prepare` writes, in CHANGELOG.md. Remove it from the fragment.")
     # The gathering appends a heading's new entries after whatever ends that heading, so the generated
     # thanks are lifted out of the section first: a new entry cannot land inside them. They go back after,
     # rendered afresh, or as they were when the lookup is skipped. Unpaired markers are refused here.
@@ -785,26 +820,26 @@ def command_prepare(args):
     # the fragments it deletes, and the index it stages their deletion in.
     index = Path(git("rev-parse", "--path-format=absolute", "--git-path", "index"))
     kept_index = index.read_bytes() if index.exists() else None
-    kept_fragments = {path: path.read_bytes() for path in (ROOT / FRAGMENTS).glob("*.md")} if (ROOT / FRAGMENTS).is_dir() else {}
+    kept_fragments = {path: path.read_bytes() for path in fragments_dir.glob("*.md")} if fragments_dir.is_dir() else {}
     # A fragment of the same name written by hand is a fragment like any other: this one takes a free name,
     # and a failed gathering removes only what this run wrote.
     created = None
     if extra:
-        (ROOT / FRAGMENTS).mkdir(exist_ok=True)
+        fragments_dir.mkdir(exist_ok=True)
         stem, suffix, n = Path(MAINTENANCE_FRAGMENT).stem, Path(MAINTENANCE_FRAGMENT).suffix, 0
-        created = ROOT / FRAGMENTS / MAINTENANCE_FRAGMENT
+        created = fragments_dir / MAINTENANCE_FRAGMENT
         while created.exists():
             n += 1
-            created = ROOT / FRAGMENTS / f"{stem}-{n}{suffix}"
+            created = fragments_dir / f"{stem}-{n}{suffix}"
         created.write_text(extra)
     if lifted:
-        CHANGELOG.write_text(with_thanks(before, version, ""))
+        CHANGELOG.write_text(with_thanks(before, version, ""), newline=newline)
     done = subprocess.run(gather, cwd=ROOT)
     if done.returncode != 0:
         if created:
             created.unlink(missing_ok=True)
-        if before is not None:
-            CHANGELOG.write_text(before)
+        if kept_changelog is not None:
+            CHANGELOG.write_bytes(kept_changelog)
         for path, data in kept_fragments.items():
             if not path.exists() or path.read_bytes() != data:
                 path.write_bytes(data)
@@ -813,7 +848,7 @@ def command_prepare(args):
         raise SystemExit(done.returncode)
     block = thanks if thanks is not None else lifted
     if thanks is not None or lifted:
-        CHANGELOG.write_text(with_thanks(CHANGELOG.read_text(), version, block))
+        CHANGELOG.write_text(with_thanks(CHANGELOG.read_text(), version, block), newline=newline)
     write_readme()
     write_versions(version)
     write_licenses()
