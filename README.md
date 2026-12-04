@@ -795,6 +795,22 @@ cargo build --release -p captainsalvage
 
 A scan reads the whole partition once, and can stop and resume at any time.
 
+### Comparing saved structures from a terminal
+
+```sh
+captainsalvage snapshot capture-fat before.img before-snapshot
+captainsalvage snapshot capture-fat after.img after-snapshot
+captainsalvage snapshot compare before-snapshot after-snapshot changes.jsonl
+captainsalvage snapshot export before-snapshot saved-copy
+```
+
+Capture reads FAT12, FAT16, or FAT32 metadata and writes a manifest snapshot. Comparison reads
+legacy and manifest snapshots for FAT, exFAT, and NTFS. The JSON Lines report contains written
+clusters in cluster order, root changes in directory order, and a final summary with hashes and
+counts. Export copies the verified region files and preserves the manifest when present. Give each
+command a new destination. Capture, comparison, and export use bounded buffers and publish only
+after the requested operation completes.
+
 ### Copying files out from a terminal
 
 `--call` runs one engine tool as the person using the app, against a scanned volume, and prints

@@ -1072,6 +1072,19 @@ impl Session {
         if self.structures_from_baseline && self.volume.structure_hash == expected {
             return crate::changes::compare_opened_baseline(&self.volume, current).map(Some);
         }
+        if self.volume.kind.is_fat_family()
+            || matches!(
+                self.volume.kind,
+                crate::filesystem::FilesystemKind::Exfat | crate::filesystem::FilesystemKind::Ntfs
+            )
+        {
+            let Some(baseline) = self.workspace.baseline_files(expected) else {
+                return Ok(None);
+            };
+            if let Some(report) = baseline.compare_copy(current)? {
+                return Ok(Some(report));
+            }
+        }
         self.workspace
             .baseline_copy()
             .map(|baseline| {
