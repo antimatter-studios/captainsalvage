@@ -787,6 +787,35 @@ class Prepare(Project):
         self.assertEqual(section.count("### Thanks to outside contributors"), 1)
         self.assertEqual(section.count("Thank you to the people outside the project"), 1)
         self.assertEqual([line for line in section.splitlines() if line.startswith("- @")], ["- @helper: #13, #14"])
+        self.assertIn("- Another check ([#14]", section)
+        self.assertIn("- **Three.** Third.", section)
+
+    def test_append_with_the_thanks_skipped_keeps_new_entries_out_of_them(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"
+        self.commit("test: another check (#14)")
+        self.prepare(append=True)
+        section = release.CHANGELOG.read_text().split("## [0.3.0]")[0]
+        self.assertIn("- Another check ([#14]", section)
+        self.assertIn("- @helper: #13\n", section)
+        self.assertLess(section.index("Another check"), section.index(release.THANKS_START))
+
+    def test_a_failed_append_leaves_the_changelog_as_it_was(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING)
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        before = release.CHANGELOG.read_text()
+        self.fragment("broken.md", "No heading at all.\n")
+        self.commit("test: another check (#14)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, None, True)
+        self.assertEqual(release.CHANGELOG.read_text(), before)
 
     def test_append_with_the_thanks_skipped_keeps_the_ones_written(self):
         self.credited((13, "helper"))
@@ -810,6 +839,41 @@ class Prepare(Project):
             self.refused(self.prepare, "0.5.0")
         self.assertEqual((self.root / "changelog.d/thanks.md").read_text(),
                          "### Added\n\n- **Thanks.** A page that says thank you.\n")
+
+    def test_append_keeps_thanks_written_by_hand(self):
+        self.credited((13, "christhomas"))
+        by_hand = "### Thanks to outside contributors\n\n- **Jo** drew the logo.\n"
+        release.CHANGELOG.write_text(self.APPENDING.replace("### Fixed\n\n- **Two.** Second.\n",
+                                                            "### Fixed\n\n- **Two.** Second.\n\n" + by_hand))
+        self.tag_release()
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        self.assertIn("- **Jo** drew the logo.", release.CHANGELOG.read_text())
+
+    def test_append_finds_a_heading_with_a_tab_as_the_gathering_does(self):
+        self.credited((13, "helper"))
+        release.CHANGELOG.write_text(self.APPENDING.replace("## [0.4.0]", "##\t[0.4.0]"))
+        self.tag_release()
+        self.fragment("fix-x.md", "### Fixed\n\n- **Three.** Third.\n")
+        self.commit("test: a check (#13)")
+        self.prepare(append=True)
+        section = release.CHANGELOG.read_text().split("## [0.3.0]")[0]
+        self.assertIn("- **Three.** Third.", section)
+        self.assertIn("- @helper: #13", section)
+
+    def test_a_failed_gather_leaves_a_maintenance_fragment_written_by_hand(self):
+        self.tag_release()
+        self.fragment("maintenance.md", "### Maintenance\n\n- **By hand.** Kept.\n")
+        self.fragment("broken.md", "No heading at all.\n")
+        self.commit("test: a check (#13)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.refused(self.prepare, "0.4.1")
+        self.assertEqual((self.root / "changelog.d/maintenance.md").read_text(), "### Maintenance\n\n- **By hand.** Kept.\n")
+        (self.root / "changelog.d/broken.md").unlink()
+        self.prepare("0.4.1")
+        section = release.CHANGELOG.read_text().split("## [0.4.0]")[0]
+        self.assertIn("- **By hand.** Kept.", section)
+        self.assertIn("- A check ([#13]", section)
 
     def test_append_does_not_list_a_maintenance_entry_twice(self):
         release.CHANGELOG.write_text(self.APPENDING)
@@ -1092,16 +1156,29 @@ class Thanks(unittest.TestCase):
         self.assertEqual(rows, ["- @Same: #12, #24"])
 
     def test_a_pull_request_of_more_than_250_commits_is_read_whole(self):
-        mine = {"author": {"login": "christhomas"}, "commit": {"author": {"email": "c@example.com"}, "message": "work"}}
-        late = {"author": {"login": "outsider7"}, "commit": {"author": {"email": "o7@example.com"}, "message": "late"}}
+        def mine(n):
+            return {"sha": f"c{n}", "author": {"login": "christhomas"},
+                    "commit": {"author": {"email": "c@example.com"}, "message": "work"}}
+        late = {"sha": "c250", "author": {"login": "outsider7"},
+                "commit": {"author": {"email": "o7@example.com"}, "message": "late"}}
+        listed = [mine(n) for n in range(250)]
         self.gh.pull(25, "christhomas")
-        self.gh.put(f"{PULLS}/25/commits", [mine] * 250)
-        compare = "repos/antimatter-studios/captainsalvage/compare/b25...h25"
-        self.gh.put(compare, {"total_commits": 251, "commits": [mine] * 250 + [late]})
+        self.gh.put(f"{PULLS}/25", {"user": {"login": "christhomas"}, "body": "", "commits": 251,
+                                    "base": {"sha": "b25"}, "head": {"sha": "c250"}})
+        self.gh.put(f"{PULLS}/25/commits", listed)
+        compare = "repos/antimatter-studios/captainsalvage/compare/b25...c250"
+        self.gh.put(compare, {"total_commits": 251, "commits": listed + [late]})
         self.assertIn("- @outsider7: #25", self.thanks([("feat: a long one (#25)", "")]))
-        self.gh.put(compare, {"total_commits": 400, "commits": [mine] * 300})
-        with self.assertRaises(SystemExit):
-            self.quiet([("feat: a long one (#25)", "")])
+        wrong = {
+            "short of its total": {"total_commits": 400, "commits": [mine(n) for n in range(300)]},
+            "one unrelated commit": {"total_commits": 1, "commits": [late]},
+            "other first commits": {"total_commits": 251, "commits": [dict(c, sha="x" + c["sha"]) for c in listed] + [late]},
+            "more than the pull request": {"total_commits": 252, "commits": listed + [late, dict(late, sha="c251")]},
+        }
+        for name, answer in wrong.items():
+            self.gh.put(compare, answer)
+            with self.assertRaises(SystemExit, msg=name):
+                self.quiet([("feat: a long one (#25)", "")])
 
     def test_skip_leaves_the_thanks_out_without_asking(self):
         os.environ["CHANGELOG_CONTRIBUTORS"] = "skip"

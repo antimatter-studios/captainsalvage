@@ -111,6 +111,9 @@ THANKS_HEADING = "Thanks to outside contributors"
 ORG = REPO.split("/")[0]
 CO_AUTHOR = re.compile(r"^\s*co-authored-by:.*<([^>]+)>", re.IGNORECASE | re.MULTILINE)
 NOREPLY = re.compile(r"^(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com$", re.IGNORECASE)
+# The generated thanks sit between these, so a rerun replaces only what it wrote.
+THANKS_START = "<!-- thanks:start: written by scripts/release.py prepare, which replaces it -->"
+THANKS_END = "<!-- thanks:end -->"
 CREDIT_ROW = re.compile(r"^- @[A-Za-z0-9-]+(?:\[bot\])?:")
 CONTINUES = re.compile(
     r"\b(?:continues|continuing|takes over|took over|supersedes|carries on|rebased from)\s+(?:pull request\s+)?#(\d+)",
@@ -353,16 +356,22 @@ def pull_or_issue(api, repo, number):
 
 def pull_commits(api, repo, number, pull):
     """A pull request's commits. GitHub's list stops at 250, so one that fills it is read whole by
-    comparing the pull request's base with its head."""
-    commits = api(f"repos/{repo}/pulls/{number}/commits?per_page=100")
-    if len(commits) < 250:
-        return commits
+    comparing the pull request's base with its head. The comparison is trusted only when it is that pull
+    request's commits: as many as GitHub says it has, ending at its head, and starting with the ones the
+    list gave, in order. A force-push between the requests, or a base that has taken some of them,
+    stops the release rather than credit other commits."""
+    listed = api(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    if len(listed) < 250:
+        return listed
     pages = api(f"repos/{repo}/compare/{pull['base']['sha']}...{pull['head']['sha']}?per_page=100")
     pages = pages if isinstance(pages, list) else [pages]
     commits = [commit for page in pages for commit in page["commits"]]
-    total = pages[0].get("total_commits", 0)
-    if len(commits) < total:
-        raise SystemExit(f"GitHub compared {len(commits)} of #{number}'s {total} commits.")
+    count = pull.get("commits")
+    if not (isinstance(count, int) and len(commits) == count == pages[0].get("total_commits")
+            and commits[-1]["sha"] == pull["head"]["sha"]
+            and [c["sha"] for c in commits[:len(listed)]] == [c["sha"] for c in listed]):
+        raise SystemExit(f"GitHub's comparison for #{number} ({len(commits)} commits) is not the pull "
+                         f"request's own {count} commits; ask again once it has settled.")
     return commits
 
 
@@ -457,25 +466,54 @@ def release_thanks(tag, ref="HEAD"):
     return thanks_fragment(outside_contributors(commits_since(tag, ref)))
 
 
-def with_thanks(text, version, thanks):
-    """CHANGELOG.md with a version's thanks replaced by `thanks`, rendered for the whole release, at the
-    end of its section; none when `thanks` is empty. The section's other subsections are left alone."""
-    lines = text.split("\n")
-    heading = re.compile(rf"^## \[?v?{re.escape(version)}\]?(\s|$)")
-    start = next((i for i, line in enumerate(lines) if heading.match(line)), None)
+def is_version_heading(line, version):
+    """Whether a line is VERSION's `##` heading, read the way changelog-gather.sh reads one: `##`, any
+    space or tab, then the version with or without `[` and `v`, up to a bracket or a space."""
+    match = re.match(r"^##[ \t\r\f\v]+(.*)$", line)
+    return bool(match) and re.split(r"[\[\]\s]", match[1].removeprefix("[").removeprefix("v"))[0] == version
+
+
+def version_section(lines, version):
+    """The lines a version's section spans, (its heading, the line after it ends), or None; it ends where
+    changelog-gather.sh ends one, at the next `##` heading or link definition."""
+    start = next((i for i, line in enumerate(lines) if is_version_heading(line, version)), None)
     if start is None:
-        raise SystemExit(f"CHANGELOG.md has no section for {version} to thank anyone in.")
+        return None
     end = next((i for i in range(start + 1, len(lines))
-                if lines[i].startswith("## ") or re.match(r"^\[[^\]]+\]:\s", lines[i])), len(lines))
+                if re.match(r"^##\s", lines[i]) or re.match(r"^\[[^\]]+\]:\s", lines[i])), len(lines))
+    return start, end
+
+
+def generated_thanks(text, version):
+    """The generated thanks in a version's section, without their markers, or empty."""
+    lines = text.split("\n")
+    span = version_section(lines, version)
+    body = lines[span[0] + 1:span[1]] if span else []
+    if THANKS_START not in body:
+        return ""
+    at = body.index(THANKS_START)
+    after = body.index(THANKS_END, at) if THANKS_END in body[at:] else len(body)
+    return "\n".join(body[at + 1:after]) + "\n"
+
+
+def with_thanks(text, version, thanks):
+    """CHANGELOG.md with a version's generated thanks, the lines between THANKS_START and THANKS_END,
+    replaced by `thanks` rendered for the whole release, at the end of its section; none when `thanks` is
+    empty. Everything else in the section, thanks written by hand among it, is left alone."""
+    lines = text.split("\n")
+    span = version_section(lines, version)
+    if span is None:
+        raise SystemExit(f"CHANGELOG.md has no section for {version} to thank anyone in.")
+    start, end = span
     body = lines[start + 1:end]
-    if f"### {THANKS_HEADING}" in body:
-        at = body.index(f"### {THANKS_HEADING}")
-        after = next((i for i in range(at + 1, len(body)) if body[i].startswith("### ")), len(body))
+    while THANKS_START in body:
+        at = body.index(THANKS_START)
+        after = body.index(THANKS_END, at) + 1 if THANKS_END in body[at:] else len(body)
         body = body[:at] + body[after:]
     while body and not body[-1].strip():
         body.pop()
     if thanks:
-        body += ["", *thanks.rstrip("\n").split("\n")]
+        body += ["", THANKS_START, *thanks.rstrip("\n").split("\n"), THANKS_END]
     tail = ["", *lines[end:]] if end < len(lines) else [""]    # a blank line, or the file's last newline
     return "\n".join(lines[:start + 1] + body + tail)
 
@@ -711,16 +749,36 @@ def command_prepare(args):
     # Not a fragment: it is rendered whole for the release, after the gathering, so `--append` replaces
     # it instead of adding to it, and a fragment of that name is never touched.
     thanks = release_thanks(latest_tag())
-    path = ROOT / FRAGMENTS / MAINTENANCE_FRAGMENT
+    if args.append and (not CHANGELOG.exists() or version_section(CHANGELOG.read_text().split("\n"), version) is None):
+        raise SystemExit(f"CHANGELOG.md has no section for {version} to append to. Run without --append to write one")
+    # A fragment of the same name written by hand is a fragment like any other: this one takes a free name,
+    # and a failed gathering removes only what this run wrote.
+    created = None
     if extra:
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(extra)
+        (ROOT / FRAGMENTS).mkdir(exist_ok=True)
+        stem, suffix, n = Path(MAINTENANCE_FRAGMENT).stem, Path(MAINTENANCE_FRAGMENT).suffix, 0
+        created = ROOT / FRAGMENTS / MAINTENANCE_FRAGMENT
+        while created.exists():
+            n += 1
+            created = ROOT / FRAGMENTS / f"{stem}-{n}{suffix}"
+        created.write_text(extra)
+    # The gathering appends a heading's new entries after whatever ends that heading, so the generated
+    # thanks are lifted out of the section first: a new entry cannot land inside them. They go back after,
+    # rendered afresh, or as they were when the lookup is skipped.
+    before = CHANGELOG.read_text() if CHANGELOG.exists() else None
+    lifted = generated_thanks(before, version) if before is not None else ""
+    if lifted:
+        CHANGELOG.write_text(with_thanks(before, version, ""))
     done = subprocess.run(gather, cwd=ROOT)
     if done.returncode != 0:
-        path.unlink(missing_ok=True)
+        if created:
+            created.unlink(missing_ok=True)
+        if lifted:
+            CHANGELOG.write_text(before)
         raise SystemExit(done.returncode)
-    if thanks is not None:    # skipped: whatever thanks the section has stay
-        CHANGELOG.write_text(with_thanks(CHANGELOG.read_text(), version, thanks))
+    block = thanks if thanks is not None else lifted
+    if thanks is not None or lifted:
+        CHANGELOG.write_text(with_thanks(CHANGELOG.read_text(), version, block))
     write_readme()
     write_versions(version)
     write_licenses()
@@ -764,12 +822,10 @@ def changelog_section_lines(version):
     if not CHANGELOG.exists():
         return None
     lines = CHANGELOG.read_text().splitlines()
-    heading = re.compile(rf"^##\s+\[?v?{re.escape(version)}[\]\s]")
-    for start, line in enumerate(lines):
-        if heading.match(line):
-            end = next((n for n in range(start + 1, len(lines)) if re.match(r"^##\s", lines[n])), len(lines))
-            return start + 1, "\n".join(lines[start:end])
-    return None
+    span = version_section(lines, version)
+    if span is None:
+        return None
+    return span[0] + 1, "\n".join(lines[span[0]:span[1]])
 
 
 def fragments_in(ref):
