@@ -169,20 +169,29 @@ tmp="$(mktemp "${TMPDIR:-/tmp}/changelog-gather.XXXXXX")"
 trap 'rm -f "$tmp" "$tmp.skipped"' EXIT
 
 if [ "$append" = "true" ]; then
+    # Only the trailing run of link definitions and blank lines can end the last section.
+    layout="$(awk '
+        NR == 1 { crlf = /\r$/ }
+        /^\[[^]]+\]:[[:space:]]/ { if (!footer) footer = NR; next }
+        /[^[:space:]]/ { footer = 0 }
+        END { print footer + 0, crlf + 0 }
+    ' "$LOG")"
+    read -r footer crlf <<< "$layout"
     # The section as it is, to tell which entries it has already.
-    existing="$(awk -v v="$version" '
+    existing="$(awk -v v="$version" -v footer="$footer" '
+        NR == footer { exit }
+        { sub(/\r$/, "") }
         function is_target(line,   s, a) {
             s = line; sub(/^##[[:space:]]+/, "", s); sub(/^\[/, "", s); sub(/^v/, "", s)
             split(s, a, /[][[:space:]]/)
             return a[1] == v
         }
         /^##[[:space:]]/ { inside = is_target($0); next }
-        /^\[[^]]+\]:[[:space:]]/ { inside = 0 }
         inside { print }
     ' "$LOG")"
     # Each heading the fragments use goes onto the end of the same heading in the section, or into a
     # new one in Keep a Changelog order. An entry is told by its first line.
-    SECTION="$section" EXISTING="$existing" awk -v ver="$version" '
+    SECTION="$section" EXISTING="$existing" awk -v ver="$version" -v footer="$footer" '
         function is_target(line,   s, a) {
             s = line; sub(/^##[[:space:]]+/, "", s); sub(/^\[/, "", s); sub(/^v/, "", s)
             split(s, a, /[][[:space:]]/)
@@ -222,6 +231,7 @@ if [ "$append" = "true" ]; then
             for (i = 1; i <= m; i++) have[E[i]] = 1
             m = split(ENVIRON["SECTION"], L, "\n")
             for (i = 1; i <= m; i++) {
+                sub(/\r$/, "", L[i])
                 if (L[i] ~ /^###[[:space:]]/) {
                     h = L[i]; sub(/^###[[:space:]]+/, "", h); sub(/[[:space:]]+$/, "", h)
                     norder[++nn] = h; nb[h] = ""; cur = h; skip = 0; blank = 0
@@ -239,7 +249,8 @@ if [ "$append" = "true" ]; then
                 nb[cur] = nb[cur] (nb[cur] == "" ? "" : "\n") L[i]
             }
         }
-        /^##[[:space:]]/ || /^\[[^]]+\]:[[:space:]]/ {
+        { sub(/\r$/, "") }
+        /^##[[:space:]]/ || NR == footer {
             if (inside) finish()
             if (/^##[[:space:]]/ && is_target($0)) { inside = 1; print; print ""; next }
         }
@@ -253,7 +264,10 @@ if [ "$append" = "true" ]; then
             if (inside) finish()
             print dropped + 0 > "/dev/stderr"
         }
-    ' "$LOG" >"$tmp" 2>"$tmp.skipped"
+    ' "$LOG" 2>"$tmp.skipped" | awk -v crlf="$crlf" '
+        BEGIN { ORS = crlf ? "\r\n" : "\n" }
+        { print }
+    ' >"$tmp"
     skipped="$(cat "$tmp.skipped")"
     cat "$tmp" >"$LOG"
 else

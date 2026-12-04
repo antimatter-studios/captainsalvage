@@ -1081,6 +1081,29 @@ class Prepare(Project):
         self.assertEqual(text.count("- **Three.** Third."), 1)
         self.assertFalse((self.root / "changelog.d/a.md").exists())
 
+    def test_append_keeps_crlf_and_skips_an_entry_from_an_lf_fragment(self):
+        before = self.APPENDING.replace("\n", "\r\n").encode()
+        release.CHANGELOG.write_bytes(before)
+        self.fragment("a.md", "### Fixed\n\n- **Two.** Second.\n\n- **Three.** Third.\n")
+
+        self.prepare(append=True)
+
+        self.assertEqual(release.CHANGELOG.read_bytes(), before.replace(
+            b"- **Two.** Second.\r\n", b"- **Two.** Second.\r\n\r\n- **Three.** Third.\r\n"))
+        self.assertFalse((self.root / "changelog.d/a.md").exists())
+
+    def test_append_merges_fixed_after_an_in_section_link_and_before_the_footer(self):
+        before = self.APPENDING.replace("## [0.3.0] — 2026-01-01\n\n- Old.\n\n", "").replace(
+            "### Fixed", "[guide]: https://example.com/guide\n\n### Fixed")
+        release.CHANGELOG.write_text(before)
+        self.fragment("a.md", "### Fixed\n\n- **Three.** Third.\n")
+
+        self.prepare(append=True)
+
+        self.assertEqual(release.CHANGELOG.read_text(), before.replace(
+            "- **Two.** Second.\n", "- **Two.** Second.\n\n- **Three.** Third.\n"))
+        self.assertFalse((self.root / "changelog.d/a.md").exists())
+
     def test_a_fragment_that_only_repeats_the_section_adds_nothing_and_no_empty_heading(self):
         release.CHANGELOG.write_text(self.APPENDING)
         self.fragment("a.md", "### Security\n\n- **One.** First.\n\n### Added\n\n- **One.** First.\n")
