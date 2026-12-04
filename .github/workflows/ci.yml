@@ -52,8 +52,12 @@ jobs:
     needs: changes-gate
     runs-on: ${{ needs.changes-gate.outputs.runner }}
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      macos-image: ${{ steps.macos-image.outputs.image }}
     steps:
       # The merge commit and its two parents, which is what the pull request changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +68,21 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: bash scripts/ci-changes.sh "$EVENT" >>"$GITHUB_OUTPUT"
+      - id: macos-image
+        name: find the published macOS cross image
+        if: steps.changes.outputs.code != 'false'
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          image=$(scripts/macos-container.sh image-ref)
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          if printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin &&
+             timeout 30s docker manifest inspect "$image" >/dev/null; then
+            printf 'image=%s\n' "$image" >>"$GITHUB_OUTPUT"
+          fi
 
   window-gate:
     needs: changes
@@ -305,18 +324,25 @@ jobs:
     timeout-minutes: 1
     outputs:
       runner: ${{ steps.pick.outputs.runner }}
+      image: ${{ needs.changes.outputs.macos-image }}
     steps:
       - id: pick
         run: runner-gate pick linux-x64
 
   macos-cross:
-    # The macOS app built on Linux in the project's own container (docker/macos-cross), the same image `chore
-    # macos:build` and the commit hook use. The runner needs Docker and nothing else: the image brings the
-    # toolchain, is tagged by a hash of its inputs and is reused while the runner's Docker keeps it. The SDK
-    # is fetched at run time with MACOS_SDK_ARCHIVE_TOKEN; without that secret, the job checks the image only.
+    # An empty image leaves this job on the runner so it can build an unpublished image.
+    # Otherwise GitHub starts the published image before running any steps.
     name: macos cross build
     needs: macos-cross-gate
     runs-on: ${{ needs.macos-cross-gate.outputs.runner }}
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.macos-cross-gate.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     env:
       CARGO_BUILD_JOBS: "2"
       HAS_SDK_TOKEN: ${{ secrets.MACOS_SDK_ARCHIVE_TOKEN != '' }}
@@ -325,14 +351,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: build the image, or reuse this machine's
+      - name: report the runner build fallback
+        if: needs.macos-cross-gate.outputs.image == ''
+        run: echo "::notice::The macOS cross image is unavailable in GHCR. Using the runner's Docker build path."
+      - name: check the macOS cross toolchain
         run: scripts/macos-container.sh check
       - name: build and sign the app in the container
+        shell: bash
         if: env.HAS_SDK_TOKEN == 'true'
         env:
           MACOS_SDK_ARCHIVE_USER: ${{ secrets.MACOS_SDK_ARCHIVE_USER }}
           MACOS_SDK_ARCHIVE_TOKEN: ${{ secrets.MACOS_SDK_ARCHIVE_TOKEN }}
         run: |
+          if [[ "${CAPTAINSALVAGE_MACOS_CONTAINER:-}" == 1 ]]; then
+            SDKROOT=$(scripts/macos-container.sh sdk)
+            export SDKROOT
+          fi
           scripts/build-macos-cross.sh arm64
           scripts/macos-app.sh verify "target/macos-cross/arm64/Captain Salvage.app"
       - name: say the app was not built

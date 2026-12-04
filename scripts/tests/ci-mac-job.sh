@@ -11,7 +11,8 @@ fails=0
 fail() { echo "FAIL  $*" >&2; fails=$((fails + 1)); }
 
 [ "$(grep -c 'runner-gate pick macos' "$yml")" -eq 1 ] || fail "not exactly one job asks for a Mac"
-grep -qE '^    runs-on: .*macos' "$yml" && fail "a job asks for a Mac without the gate"
+# Match a Mac runner label without matching a gate expression.
+grep -qE '^    runs-on: (macos|\[[^]]*macos)' "$yml" && fail "a job asks for a Mac without the gate"
 job="$(sed -n '/^  app:$/,/^  [a-z][a-z-]*:$/p' "$yml")"
 grep -q 'continue-on-error' <<<"$job" && fail "a failure is forgiven"
 [ "$(grep -c '^        id: ready$' <<<"$job")" -eq 1 ] || fail "no step says the job is ready"
@@ -46,7 +47,7 @@ the window tests|python3 scripts/run-window-tests.py "target/debug/bundle/macos/
 CHECKS
 verdict="$(sed -n '/^  ci:$/,$p' "$yml")"
 grep -q '^    needs: .*[ ,[]app[],]' <<<"$verdict" || fail "the verdict does not wait for the job"
-grep -q 'app=\${{ needs.app.result }}' <<<"$verdict" || fail "the verdict does not judge the job"
+grep -qF "app=\${{ needs.app.result }}" <<<"$verdict" || fail "the verdict does not judge the job"
 [ "$fails" -eq 0 ] || exit 1
 [ $# -eq 0 ] || exit 0
 

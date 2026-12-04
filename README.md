@@ -716,17 +716,18 @@ scripts/build-macos-cross.sh arm64
 scripts/build-macos-cross.sh universal
 ```
 
-On first use, `scripts/macos-container.sh` builds the image from `docker/macos-cross/Dockerfile`,
-with the Rust toolchain from `rust-toolchain.toml` and the darwin targets, and the pinned,
-checksum-verified Zig, cargo-zigbuild, rcodesign and llvm-lipo. The image is tagged by a hash of
-the Dockerfile and `rust-toolchain.toml`, so it is built once per machine and again only when a
-pin changes. The macOS SDK is never in the image: it is fetched once, checked against its pinned
+On first use, `scripts/macos-container.sh` looks for the image in GitHub Container Registry (GHCR).
+If the pull fails, it builds the image from `docker/macos-cross/Dockerfile` and caches it locally.
+The image includes the Rust toolchain and Darwin targets, plus pinned, checksum-verified Zig,
+cargo-zigbuild, rcodesign and llvm-lipo. A hash of the Dockerfile and `rust-toolchain.toml` sets
+the tag. The publish workflow pushes the Linux x64 image to GHCR on pushes to `main` or when
+run manually, and skips tags already there. CI uses that image as its job container when available. The macOS SDK is never in the image: it is fetched once, checked against its pinned
 SHA-256, kept in the cache and mounted read-only. `MACOS_SDK=/path/to/MacOSX14.5.sdk` mounts one
 you already have instead. The cargo registry, npm cache and SDK live in
 `~/.cache/captainsalvage/macos-container` (`MACOS_CROSS_CACHE` moves it), the build writes to
 `target/` as before (or `CARGO_TARGET_DIR`), and everything is owned by you, not root.
 With Chore installed, the same commands are `chore macos:build` and `chore macos:universal`,
-and `chore macos:image` builds just the image and fetches the SDK.
+and `chore macos:image` prepares the image and fetches the SDK.
 
 Earlier versions installed the tools in `~/.cache/captainsalvage/macos-cross` instead. Nothing
 reads it now, and `rm -rf ~/.cache/captainsalvage/macos-cross ~/.cache/captainsalvage/macos-cross.lock`

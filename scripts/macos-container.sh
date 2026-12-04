@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Run a command in the container that builds the macOS app, the same one on every machine and in CI.
 #
-#   scripts/macos-container.sh image          build the image if this machine lacks it; print its tag
+#   scripts/macos-container.sh image          pull or build the image if needed; print its local tag
+#   scripts/macos-container.sh image-ref      print its GHCR tag without Docker
+#   scripts/macos-container.sh build-image    build and tag the image for publishing
 #   scripts/macos-container.sh sdk            fetch and check the macOS SDK into the cache; print its path
 #   scripts/macos-container.sh check          print the image's tool versions; needs no SDK
 #   scripts/macos-container.sh run CMD [ARG]  run CMD in the container, from the repository root
 #
 # The host needs Docker (or Podman, with MACOS_CROSS_ENGINE=podman), git and nothing else. The image
 # comes from docker/macos-cross/Dockerfile and is tagged by a hash of that file and rust-toolchain.toml,
-# so it is built once per machine and again only when a pin changes.
+# so a machine can pull the published image or build and cache it locally.
 #
 # The macOS SDK is never in the image. It is fetched once from the private SDK archive, checked against
 # a pinned SHA-256 and kept in the cache, then mounted read-only. MACOS_SDK=/path/to/MacOSX14.5.sdk
@@ -21,6 +23,7 @@
 # runs as the invoking user, so what it writes is owned by them and lands where a host build put it.
 # MACOS_CROSS_MOUNTS, a colon-separated list of directories, mounts more at their own paths.
 set -euo pipefail
+shopt -s inherit_errexit
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 engine=${MACOS_CROSS_ENGINE:-docker}
@@ -32,7 +35,9 @@ sdk_checksum=6e146275d19f027faa2e8354da5e0267513abf013b8f16ad65a231653a2b1c5d
 sdk_repo=https://git.antimatter-studios.com/antimatter-studios/macosx-sdks-archive
 
 die() { printf 'macos-container: %s\n' "$*" >&2; exit 1; }
-command -v "$engine" >/dev/null || die "$engine is not installed; the macOS build needs a container runtime"
+require_engine() {
+    command -v "$engine" >/dev/null || die "$engine is not installed; the macOS build needs a container runtime"
+}
 
 image_tag() {
     local hash
@@ -40,19 +45,44 @@ image_tag() {
     printf 'captainsalvage-macos-cross:%s\n' "$hash"
 }
 
+image_ref() {
+    local tag
+    tag=$(image_tag)
+    printf 'ghcr.io/antimatter-studios/%s\n' "$tag"
+}
+
+build_image() {
+    require_engine
+    local tag=$1 channel
+    channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$root/rust-toolchain.toml")
+    [[ -n "$channel" ]] || die "no channel in rust-toolchain.toml"
+    echo "macos-container: building $tag" >&2
+    "$engine" build --build-arg "RUST_TOOLCHAIN=$channel" --tag "$tag" \
+        --label org.opencontainers.image.source=https://github.com/antimatter-studios/captainsalvage \
+        "$root/docker/macos-cross" >&2
+}
+
 ensure_image() {
-    local tag channel
+    require_engine
+    local tag
     tag=$(image_tag)
     if ! "$engine" image inspect "$tag" >/dev/null 2>&1; then
         mkdir -p "$cache"
         (
             flock 9
             "$engine" image inspect "$tag" >/dev/null 2>&1 && exit 0
-            channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$root/rust-toolchain.toml")
-            [[ -n "$channel" ]] || die "no channel in rust-toolchain.toml"
-            echo "macos-container: building $tag" >&2
-            "$engine" build --build-arg "RUST_TOOLCHAIN=$channel" --tag "$tag" \
-                "$root/docker/macos-cross" >&2
+            ref=$(image_ref)
+            # GHCR publishes linux/amd64. An arm64 host can still build from the same inputs.
+            case "$(uname -m)" in
+                x86_64) platform=linux/amd64 ;;
+                aarch64|arm64) platform=linux/arm64 ;;
+                *) die "the macOS build needs an amd64 or arm64 host" ;;
+            esac
+            if "$engine" pull --platform "$platform" "$ref" >&2; then
+                "$engine" tag "$ref" "$tag"
+            else
+                build_image "$tag"
+            fi
         ) 9>"$cache/.image.lock"
     fi
     printf '%s\n' "$tag"
@@ -70,55 +100,65 @@ sdk_credentials() {
             END {if (u != "" && p != "") printf "user = \"%s:%s\"\n", u, p}'
 }
 
+# Shared by the job container and the local Docker/Podman invocation.
+download_sdk() (
+    local sdk_dir=$1 config scratch expected sdk frameworks header
+    config=$(cat)
+    fetch() {
+        printf "%s\n" "$config" | curl --config - --fail --silent --show-error --location \
+            --retry 2 --output "$1" "$SDK_REPO/releases/download/$SDK_VERSION/$1" || {
+            echo "SDK download failed. Configure git credentials with read access to $SDK_REPO," >&2
+            echo "or set MACOS_SDK_ARCHIVE_TOKEN." >&2
+            exit 1
+        }
+    }
+    scratch=$(mktemp -d "$sdk_dir/.fetch.XXXXXX")
+    trap 'rm -rf -- "$scratch"' EXIT
+    cd "$scratch"
+    fetch sha256sum.txt
+    expected=$(awk -v name="$SDK_ARCHIVE" '$2 == name {print $1}' sha256sum.txt)
+    [[ "$expected" == "$SDK_CHECKSUM" ]] || { echo "Unexpected SDK checksum." >&2; exit 1; }
+    fetch "$SDK_ARCHIVE"
+    printf "%s  %s\n" "$SDK_CHECKSUM" "$SDK_ARCHIVE" | sha256sum --check >&2
+    mkdir out
+    tar -xJf "$SDK_ARCHIVE" -C out
+    sdk="out/MacOSX$SDK_VERSION.sdk"
+    frameworks="$sdk/System/Library/Frameworks"
+    for header in "$sdk/usr/include/TargetConditionals.h" \
+        "$frameworks/AppKit.framework/Headers/AppKit.h" \
+        "$frameworks/Foundation.framework/Headers/Foundation.h" \
+        "$frameworks/WebKit.framework/Headers/WebKit.h"; do
+        [[ -f "$header" ]] || { echo "The SDK is missing $header." >&2; exit 1; }
+    done
+    touch "$sdk/.verified"
+    rm -rf -- "${sdk_dir:?}/${SDK_VERSION:?}"
+    mv -T "$sdk" "$sdk_dir/$SDK_VERSION"
+)
+
 ensure_sdk() {
     if [[ -n "${MACOS_SDK:-}" ]]; then
         [[ -f "$MACOS_SDK/usr/include/TargetConditionals.h" ]] || die "MACOS_SDK=$MACOS_SDK is not a macOS SDK"
         printf '%s\n' "$MACOS_SDK"
         return
     fi
-    local dir="$cache/sdk/$sdk_version" image
+    local dir="$cache/sdk/$sdk_version" sdk_dir="$cache/sdk" image
     if [[ ! -f "$dir/.verified" ]]; then
-        image=$(ensure_image)
         mkdir -p "$cache/sdk"
         (
             flock 9
             [[ -f "$dir/.verified" ]] && exit 0
             echo "macos-container: fetching macOS SDK $sdk_version" >&2
-            # Downloaded, checked and unpacked inside the container, so the host needs no curl or xz.
-            sdk_credentials | "$engine" run --rm -i --user "$(id -u):$(id -g)" \
-                -v "$cache/sdk:/sdk" -e "SDK_REPO=$sdk_repo" -e "SDK_VERSION=$sdk_version" \
-                -e "SDK_ARCHIVE=$sdk_archive" -e "SDK_CHECKSUM=$sdk_checksum" "$image" bash -euo pipefail -c '
-                    config=$(cat)
-                    fetch() {
-                        printf "%s\n" "$config" | curl --config - --fail --silent --show-error --location \
-                            --retry 2 --output "$1" "$SDK_REPO/releases/download/$SDK_VERSION/$1" || {
-                            echo "SDK download failed. Configure git credentials with read access to $SDK_REPO," >&2
-                            echo "or set MACOS_SDK_ARCHIVE_TOKEN." >&2
-                            exit 1
-                        }
-                    }
-                    scratch=$(mktemp -d /sdk/.fetch.XXXXXX)
-                    trap "rm -rf -- \"$scratch\"" EXIT
-                    cd "$scratch"
-                    fetch sha256sum.txt
-                    expected=$(awk -v name="$SDK_ARCHIVE" "\$2 == name {print \$1}" sha256sum.txt)
-                    [[ "$expected" == "$SDK_CHECKSUM" ]] || { echo "Unexpected SDK checksum." >&2; exit 1; }
-                    fetch "$SDK_ARCHIVE"
-                    printf "%s  %s\n" "$SDK_CHECKSUM" "$SDK_ARCHIVE" | sha256sum --check >&2
-                    mkdir out
-                    tar -xJf "$SDK_ARCHIVE" -C out
-                    sdk="out/MacOSX$SDK_VERSION.sdk"
-                    frameworks="$sdk/System/Library/Frameworks"
-                    for header in "$sdk/usr/include/TargetConditionals.h" \
-                        "$frameworks/AppKit.framework/Headers/AppKit.h" \
-                        "$frameworks/Foundation.framework/Headers/Foundation.h" \
-                        "$frameworks/WebKit.framework/Headers/WebKit.h"; do
-                        [[ -f "$header" ]] || { echo "The SDK is missing $header." >&2; exit 1; }
-                    done
-                    touch "$sdk/.verified"
-                    rm -rf -- "/sdk/$SDK_VERSION"
-                    mv -T "$sdk" "/sdk/$SDK_VERSION"
-                '
+            export SDK_REPO="$sdk_repo" SDK_VERSION="$sdk_version"
+            export SDK_ARCHIVE="$sdk_archive" SDK_CHECKSUM="$sdk_checksum"
+            if [[ "${CAPTAINSALVAGE_MACOS_CONTAINER:-}" == 1 ]]; then
+                sdk_credentials | download_sdk "$sdk_dir"
+            else
+                image=$(ensure_image)
+                # The host needs neither curl nor xz. Keep credentials on stdin in both paths.
+                sdk_credentials | "$engine" run --rm -i --user "$(id -u):$(id -g)" \
+                    -v "$sdk_dir:/sdk" -e SDK_REPO -e SDK_VERSION -e SDK_ARCHIVE -e SDK_CHECKSUM \
+                    "$image" bash -euo pipefail -c "$(declare -f download_sdk); download_sdk /sdk"
+            fi
         ) 9>"$cache/sdk/.lock"
     fi
     printf '%s\n' "$dir"
@@ -167,14 +207,29 @@ run() {
     exec "$engine" run "${args[@]}" "$image" "$@"
 }
 
+tool_versions() {
+    rustc --version
+    zig version
+    cargo-zigbuild --version
+    rcodesign --version
+    llvm-lipo --version | sed -n '1p'
+    node --version
+    rustup target list --installed
+}
+
 case "${1:-}" in
     image) ensure_image ;;
+    image-ref) image_ref ;;
+    build-image) build_image "$(image_ref)" ;;
     check)
-        "$engine" run --rm "$(ensure_image)" bash -euc \
-            'rustc --version; zig version; cargo-zigbuild --version; rcodesign --version; llvm-lipo --version | head -1;
-             node --version; rustup target list --installed'
+        if [[ "${CAPTAINSALVAGE_MACOS_CONTAINER:-}" == 1 ]]; then
+            tool_versions
+        else
+            image=$(ensure_image)
+            "$engine" run --rm "$image" bash -euo pipefail -c "$(declare -f tool_versions); tool_versions"
+        fi
         ;;
     sdk) ensure_sdk ;;
     run) shift; run "$@" ;;
-    *) die "usage: macos-container.sh image | sdk | check | run command [args...]" ;;
+    *) die "usage: macos-container.sh image | image-ref | build-image | sdk | check | run command [args...]" ;;
 esac

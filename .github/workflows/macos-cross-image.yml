@@ -1,0 +1,56 @@
+name: Publish macOS cross image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep the check and push serialized even when main advances during a build.
+concurrency:
+  group: macos-cross-image
+
+jobs:
+  publish:
+    if: github.repository == 'antimatter-studios/captainsalvage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: publish the image if its tag is missing
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          image=$(scripts/macos-container.sh image-ref)
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          if manifest_error=$(docker manifest inspect "$image" 2>&1 >/dev/null); then
+            echo "$image is already published."
+            exit 0
+          fi
+          case "$manifest_error" in
+            *"no such manifest"*|*"manifest unknown"*) ;;
+            *"denied"*|*"unauthorized"*)
+              # GHCR can deny a manifest request before the package itself exists.
+              package_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+                --header "Authorization: Bearer $GHCR_TOKEN" \
+                "$GITHUB_API_URL/orgs/antimatter-studios/packages/container/captainsalvage-macos-cross")
+              if [[ "$package_status" != 404 ]]; then
+                printf '%s\n' "$manifest_error" >&2
+                exit 1
+              fi
+              ;;
+            *) printf '%s\n' "$manifest_error" >&2; exit 1 ;;
+          esac
+          scripts/macos-container.sh build-image
+          docker push "$image"
