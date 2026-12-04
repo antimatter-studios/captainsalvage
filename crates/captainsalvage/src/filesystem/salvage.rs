@@ -128,25 +128,26 @@ fn decode_fat(boot: &FatBoot, bytes: &[u8]) -> Result<Vec<u32>> {
     let active = active_fat(boot, bytes)?;
     #[cfg(test)]
     FAT_DECODE_CALLS.set(FAT_DECODE_CALLS.get() + 1);
-    (0..boot.cluster_count + 2)
-        .map(|cluster| {
-            let raw = fs_fat32::primitives::decode_fat_entry(boot.kind, active, cluster)?;
-            use fs_fat32::primitives::FatValue;
-            Ok(
-                match fs_fat32::primitives::classify_fat_value(
-                    boot.kind,
-                    raw,
-                    boot.cluster_count + 1,
-                ) {
-                    FatValue::Free => 0,
-                    FatValue::Next(next) => next,
-                    FatValue::EndOfChain => FAT_END,
-                    FatValue::Bad => FAT_BAD,
-                    FatValue::Reserved(_) | FatValue::OutOfRange(_) => u32::MAX - 2,
-                },
-            )
-        })
-        .collect()
+    use fs_fat32::primitives::FatValue;
+
+    // The parsed boot sector verifies the table's size, and active_fat
+    // verifies that the bytes are present. Reserve the known size once.
+    let entries = boot.cluster_count + 2;
+    let mut decoded = Vec::new();
+    decoded.try_reserve_exact(usize::try_from(entries)?)?;
+    for cluster in 0..entries {
+        let raw = fs_fat32::primitives::decode_fat_entry(boot.kind, active, cluster)?;
+        decoded.push(
+            match fs_fat32::primitives::classify_fat_value(boot.kind, raw, boot.cluster_count + 1) {
+                FatValue::Free => 0,
+                FatValue::Next(next) => next,
+                FatValue::EndOfChain => FAT_END,
+                FatValue::Bad => FAT_BAD,
+                FatValue::Reserved(_) | FatValue::OutOfRange(_) => u32::MAX - 2,
+            },
+        );
+    }
+    Ok(decoded)
 }
 
 fn read_region(source: &dyn BlockSource, offset: u64, length: u64) -> Result<Vec<u8>> {
