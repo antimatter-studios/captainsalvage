@@ -29,7 +29,7 @@ env:
 
 jobs:
   windows-gate:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-oracle'
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-oracle')
     runs-on: antimatter-vps-gate
     timeout-minutes: 1
     outputs:
@@ -40,7 +40,7 @@ jobs:
 
   windows:
     name: Windows formats and fills the NTFS volumes
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-oracle'
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-oracle')
     needs: windows-gate
     runs-on: ${{ needs.windows-gate.outputs.runner }}
     timeout-minutes: 45
