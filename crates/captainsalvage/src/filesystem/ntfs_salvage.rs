@@ -393,24 +393,47 @@ fn read_bitmap<D: BlockRead>(volume: &NtfsVolume<D>, geometry: &VolumeGeometry) 
 fn snapshot_geometry(structures: &StructureCopy) -> Result<(BootParams, VolumeGeometry)> {
     let boot = parse_main(&structures.main)?;
     let geometry = geometry_of(&boot)?;
-    let record_size = geometry.record_size as usize;
+    let lengths = [
+        structures.main.len(),
+        structures.backup.len(),
+        structures.fat.len(),
+        structures.bitmap.len(),
+        structures.root.len(),
+    ]
+    .map(|length| length as u64);
+    verify_snapshot_geometry(&geometry, lengths, structures.is_unread("bitmap"))?;
+    Ok((boot, geometry))
+}
+
+pub(crate) fn file_snapshot_geometry(
+    main: &[u8],
+    lengths: [u64; 5],
+    unread_bitmap: bool,
+) -> Result<VolumeGeometry> {
+    let geometry = geometry_of(&parse_main(main)?)?;
+    verify_snapshot_geometry(&geometry, lengths, unread_bitmap)?;
+    Ok(geometry)
+}
+
+fn verify_snapshot_geometry(
+    geometry: &VolumeGeometry,
+    [main, backup, fat, bitmap, root]: [u64; 5],
+    unread_bitmap: bool,
+) -> Result<()> {
     ensure!(
-        structures.main.len() == 512
-            && structures.fat.is_empty()
-            && structures.root.len() == record_size * SAVED_RECORDS.len(),
+        main == 512 && fat == 0 && root == geometry.record_size * SAVED_RECORDS.len() as u64,
         "saved NTFS structures do not match the boot sector"
     );
     let total_clusters = u64::from(geometry.cluster_count) + FIRST_CLUSTER;
     ensure!(
-        structures.is_unread("bitmap")
-            || structures.bitmap.len() as u64 >= total_clusters.div_ceil(8),
+        unread_bitmap || bitmap >= total_clusters.div_ceil(8),
         "saved $Bitmap is shorter than the volume needs"
     );
     ensure!(
-        matches!(structures.backup.len(), 0 | 512),
+        matches!(backup, 0 | 512),
         "saved NTFS backup boot sector has an unexpected length"
     );
-    Ok((boot, geometry))
+    Ok(())
 }
 
 pub(super) fn snapshot_offsets(structures: &StructureCopy) -> [Option<u64>; 5] {

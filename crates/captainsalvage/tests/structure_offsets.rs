@@ -185,3 +185,123 @@ fn a_saved_manifest_carries_the_offsets_and_the_hash_and_the_load_are_what_they_
     );
     let _ = std::fs::remove_dir_all(directory);
 }
+
+#[test]
+fn the_file_backed_comparison_matches_the_slice_comparison() {
+    use captainsalvage::changes::{compare_volume, SnapshotChange, SnapshotFiles, Unread};
+    use std::fs;
+
+    let directory = std::env::temp_dir().join(format!(
+        "captainsalvage-file-snapshot-parity-{}",
+        std::process::id()
+    ));
+    struct RemoveOnDrop(std::path::PathBuf);
+    impl Drop for RemoveOnDrop {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fs::create_dir(&directory).unwrap();
+    let _scratch = RemoveOnDrop(directory.clone());
+    let mut cases = [
+        FilesystemKind::Fat12,
+        FilesystemKind::Fat16,
+        FilesystemKind::Fat32,
+    ]
+    .map(|kind| fat_support::Fixture::new(kind).image)
+    .into_iter()
+    .collect::<Vec<_>>();
+    cases.extend([build_volume(), ntfs_support::fixture().image]);
+    for (index, image) in cases.into_iter().enumerate() {
+        let volume = Volume::open(Arc::new(MemorySource::new(image))).unwrap();
+        let kind = volume.kind;
+        let mut baseline = volume.structures.as_ref().clone();
+        let mut current = baseline.clone();
+        current.main[160] ^= 1;
+        if !current.fat.is_empty() {
+            current.fat[64] ^= 1;
+        }
+        if !current.bitmap.is_empty() {
+            current.bitmap[0] ^= 0x80;
+        }
+        for unread in [false, true] {
+            if unread {
+                if kind.is_fat_family() {
+                    break;
+                }
+                baseline.bitmap.clear();
+                baseline.unread.push(Unread {
+                    region: "bitmap".into(),
+                    why: "test read error".into(),
+                });
+            }
+            let old = directory.join(format!("{index}-{unread}-old"));
+            let new = directory.join(format!("{index}-{unread}-new"));
+            baseline.save(&old).unwrap();
+            current.save(&new).unwrap();
+            let files = SnapshotFiles::open(&old).unwrap();
+            let newer = SnapshotFiles::open(&new).unwrap();
+            assert_eq!(files.hash(), baseline.hash(), "{kind}");
+            assert_eq!(newer.hash(), current.hash(), "{kind}");
+            let expected = compare_volume(
+                &baseline,
+                &current,
+                volume.limits(),
+                volume.geometry.last_cluster_exclusive(),
+            )
+            .unwrap();
+            let mut written = Vec::new();
+            let mut roots = Vec::new();
+            let changes = files
+                .compare(&newer, |change| {
+                    match change {
+                        SnapshotChange::Written { cluster } => written.push(cluster),
+                        SnapshotChange::Root { change } => roots.push(change),
+                    }
+                    Ok(())
+                })
+                .unwrap_or_else(|error| panic!("{kind}: {error:#}"));
+            assert_eq!(changes.current_hash, expected.current_hash, "{kind}");
+            assert_eq!(changes.boot_main_bytes, expected.boot_main_bytes, "{kind}");
+            assert_eq!(
+                changes.boot_backup_bytes, expected.boot_backup_bytes,
+                "{kind}"
+            );
+            assert_eq!(changes.fat_entries, expected.fat_entries, "{kind}");
+            assert_eq!(changes.freed_clusters, expected.freed_clusters, "{kind}");
+            assert_eq!(written, expected.written_clusters, "{kind}");
+            assert_eq!(
+                serde_json::to_value(roots).unwrap(),
+                serde_json::to_value(expected.root_entries).unwrap(),
+                "{kind}"
+            );
+
+            let report = directory.join(format!("{index}-{unread}.jsonl"));
+            files.export_comparison(&newer, &report).unwrap();
+            let text = fs::read_to_string(&report).unwrap();
+            assert!(files.export_comparison(&newer, &report).is_err());
+            assert_eq!(fs::read_to_string(&report).unwrap(), text);
+            let final_line: serde_json::Value =
+                serde_json::from_str(text.lines().last().unwrap()).unwrap();
+            assert_eq!(final_line["kind"], "summary");
+            assert_eq!(final_line["currentHash"], expected.current_hash);
+            if index == 0 && !unread {
+                let cli_report = directory.join("cli-comparison.jsonl");
+                let output = std::process::Command::new(env!("CARGO_BIN_EXE_captainsalvage"))
+                    .arg("snapshot")
+                    .arg("compare")
+                    .arg(&old)
+                    .arg(&new)
+                    .arg(&cli_report)
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(fs::read_to_string(cli_report).unwrap(), text);
+            }
+        }
+    }
+}

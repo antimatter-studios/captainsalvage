@@ -1,6 +1,9 @@
 //! Captain Salvage command-line entry point.
 
 use anyhow::{bail, Result};
+use captainsalvage::changes::SnapshotFiles;
+use captainsalvage::source::FileSource;
+use std::path::Path;
 
 #[path = "salvage-agent.rs"]
 mod agent;
@@ -45,6 +48,12 @@ Commands:\n\
   scan rescan-changed <device-or-image> --scan ID [--radius-bytes BYTES] [--head-bytes BYTES]\n\
       After a scan was reopened on a probable match (some markers changed), list the areas of its\n\
       results that may be out of date, and scan them again. Nothing is scanned again unasked.\n\
+  snapshot capture-fat <device-or-image> <new-dir>\n\
+      Capture FAT metadata to a snapshot directory using bounded reads.\n\
+  snapshot export <snapshot-dir> <new-dir>\n\
+      Export the verified snapshot regions and manifest.\n\
+  snapshot compare <baseline-dir> <current-dir> <new-jsonl>\n\
+      Compare saved FAT, exFAT, or NTFS snapshots and export the changes as JSON lines.\n\
   agent <list|models|ask> ...\n\
       Ask an installed AI agent about the open volume.\n\
 \n\
@@ -62,6 +71,24 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some("scan") => scan::run(&arguments[1..]),
+        Some("snapshot") => match &arguments[1..] {
+            [command, source, destination] if command == "capture-fat" => {
+                let source = FileSource::open(Path::new(source))?;
+                let hash = SnapshotFiles::capture_fat(&source, Path::new(destination))?;
+                println!("{hash}");
+                Ok(())
+            }
+            [command, source, destination] if command == "export" => {
+                SnapshotFiles::open(Path::new(source))?.export(Path::new(destination))
+            }
+            [command, baseline, current, destination] if command == "compare" => {
+                SnapshotFiles::open(Path::new(baseline))?.export_comparison(
+                    &SnapshotFiles::open(Path::new(current))?,
+                    Path::new(destination),
+                )
+            }
+            _ => bail!("usage: captainsalvage snapshot capture-fat <device-or-image> <new-dir>\n       captainsalvage snapshot export <snapshot-dir> <new-dir>\n       captainsalvage snapshot compare <baseline-dir> <current-dir> <new-jsonl>"),
+        },
         Some("disk") => disk::run(&arguments[1..]),
         Some("filesystem") => filesystem::run(&arguments[1..]),
         Some("range") => range::run(&arguments[1..]),

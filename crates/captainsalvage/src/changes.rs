@@ -19,6 +19,10 @@ use std::fs;
 use std::io::{BufReader, BufWriter, ErrorKind, Read, Write};
 use std::path::Path;
 
+#[path = "snapshot_files.rs"]
+mod snapshot_files;
+pub use snapshot_files::{SnapshotChange, SnapshotComparison, SnapshotFiles};
+
 /// The manifest's file name, beside the copied bytes.
 const MANIFEST_FILE: &str = "manifest.json";
 
@@ -552,6 +556,9 @@ pub(crate) fn compare_opened_baseline(
     baseline: &Volume,
     current: &StructureCopy,
 ) -> Result<StructureChanges> {
+    if let Some(report) = snapshot_files::compare_copies(&baseline.structures, current)? {
+        return Ok(report);
+    }
     compare_with_baseline(
         &baseline.structures,
         current,
@@ -1234,3 +1241,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "snapshot_file_tests.rs"]
+mod snapshot_file_tests;
