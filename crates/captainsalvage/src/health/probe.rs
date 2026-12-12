@@ -28,10 +28,9 @@
 //! it is, and can be called again, also after the app was closed. A probe only reads.
 
 use super::map::{HealthRange, RangeState};
-use super::{Health, BLOCK, DEFAULT_FAILING_AFTER, DEFAULT_SLOW_MS};
+use super::{Health, ReadClock, BLOCK, DEFAULT_FAILING_AFTER, DEFAULT_SLOW_MS};
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
 
 pub const DEFAULT_GRID_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MIN_GRID_BYTES: u64 = 1024 * 1024;
@@ -266,15 +265,14 @@ pub struct StepReport {
 }
 
 struct Clock {
-    started: Instant,
+    started: ReadClock,
     reads: u64,
     budget: Budget,
 }
 
 impl Clock {
     fn spent(&self) -> bool {
-        self.reads >= self.budget.max_reads
-            || self.started.elapsed() >= Duration::from_millis(self.budget.max_millis)
+        self.reads >= self.budget.max_reads || self.started.millis() >= self.budget.max_millis
     }
 }
 
@@ -562,7 +560,7 @@ pub fn step_with(
         state.acknowledged_resets = state.resets;
     }
     let mut clock = Clock {
-        started: Instant::now(),
+        started: ReadClock::start(),
         reads: 0,
         budget: Budget {
             max_reads: budget.max_reads.clamp(1, MAX_MAX_READS),
@@ -645,7 +643,7 @@ pub fn step_with(
         .save_probe(health.own_key(), &serde_json::to_string(&state)?)?;
     let report = StepReport {
         reads: clock.reads,
-        millis: clock.started.elapsed().as_millis() as u64,
+        millis: clock.started.millis(),
         phase: state.phase,
         finished: state.finished(),
         stopped_because: state.stopped_because.clone(),

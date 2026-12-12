@@ -263,9 +263,30 @@ fn the_file_tests_run_on_a_deleted_file_copied_from_a_guess_as_on_any_other() {
             .call("file_tests_start", &json!({"ids": [id]}), AUTHOR_USER)
             .unwrap();
         assert_eq!(started["total"], 1, "{kind}: {started}");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while session.file_test_status().unwrap().state != "finished" {
-            assert!(std::time::Instant::now() < deadline, "the tests timed out");
+        // A slow run is fine: it fails when nothing moves for two minutes, or when more than the one file is read.
+        let mut seen = (0, 0);
+        let mut since = std::time::Instant::now();
+        loop {
+            let status = session.file_test_status().unwrap();
+            if status.state == "finished" {
+                break;
+            }
+            assert!(
+                !matches!(status.state.as_str(), "failed" | "stopped"),
+                "{status:?}"
+            );
+            assert!(
+                status.done <= 1 && status.bytes_done <= 520,
+                "the file was read again: {status:?}"
+            );
+            if seen != (status.done, status.bytes_done) {
+                seen = (status.done, status.bytes_done);
+                since = std::time::Instant::now();
+            }
+            assert!(
+                since.elapsed() < std::time::Duration::from_secs(120),
+                "the tests made no progress: {status:?}"
+            );
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         let tested = engine

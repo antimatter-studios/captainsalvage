@@ -56,7 +56,7 @@ RUST_METRICS = ("lines", "regions", "functions")
 TS_METRICS = ("lines", "branches", "functions")
 # Files the coverage never reads: tests, and the code of libraries and the standard library.
 RUST_IGNORE = r"(/tests/|/tests\.rs$|/\.cargo/|/rustc/)"
-# The speed budgets time the machine, so they say nothing under instrumentation and fail on it.
+# These count steps with the coverage profiler themselves, so another coverage run would fight over it.
 TS_SKIP = ("raw_disk_crowded_budget_test.mjs", "raw_disk_perf_test.mjs")
 
 

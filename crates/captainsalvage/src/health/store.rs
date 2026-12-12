@@ -26,8 +26,8 @@ use std::time::{Duration, Instant};
 
 /// How long the journal waits for its own file, and the catalog's connection for the catalog's, before giving
 /// up. Nothing here may wait without end: a read of a device is waiting behind it.
-const JOURNAL_BUSY: Duration = Duration::from_millis(100);
-const CATALOG_BUSY: Duration = Duration::from_millis(300);
+pub(super) const JOURNAL_BUSY: Duration = Duration::from_millis(100);
+pub(super) const CATALOG_BUSY: Duration = Duration::from_millis(300);
 /// How long a write to the catalog's rows is retried when another connection holds the catalog's write lock. Each
 /// try waits `CATALOG_BUSY` at most and lets go of this store's mutex between tries, so a status call is never
 /// held up for longer than that, but opening a source and recording what is known of it do not fail on a lock
@@ -39,7 +39,10 @@ const JOURNAL_FILE: &str = "read-journal.sqlite";
 
 /// Runs `work` again while it is refused for a lock, for at most `CATALOG_WRITE_PATIENCE`, with a short wait
 /// between tries. Another error, or the same one at the end, is returned.
-fn retry_while_busy<R>(mut work: impl FnMut() -> rusqlite::Result<R>) -> rusqlite::Result<R> {
+fn retry_while_busy<R>(
+    refusals: &Refusals,
+    mut work: impl FnMut() -> rusqlite::Result<R>,
+) -> rusqlite::Result<R> {
     let deadline = Instant::now() + CATALOG_WRITE_PATIENCE;
     loop {
         match work() {
@@ -49,10 +52,26 @@ fn retry_while_busy<R>(mut work: impl FnMut() -> rusqlite::Result<R>) -> rusqlit
                     rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
                 ) && Instant::now() < deadline =>
             {
+                refusals.add();
                 std::thread::sleep(Duration::from_millis(25));
             }
             other => return other,
         }
+    }
+}
+
+/// How often a patient write was refused for a lock and tried again. Only tests count it, to see that a write is
+/// waiting without guessing from the time.
+#[derive(Default)]
+struct Refusals {
+    #[cfg(test)]
+    count: std::sync::atomic::AtomicU64,
+}
+
+impl Refusals {
+    fn add(&self) {
+        #[cfg(test)]
+        self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -165,6 +184,7 @@ struct Journal {
 pub struct HealthStore {
     catalog: Mutex<Catalog>,
     journal: Journal,
+    refusals: Refusals,
 }
 
 impl HealthStore {
@@ -175,6 +195,40 @@ impl HealthStore {
     #[cfg(test)]
     pub(crate) fn from_catalog(catalog: Catalog) -> Self {
         Self::with_catalog(catalog).expect("the journal's connection is set up")
+    }
+
+    /// How often a patient write of this store was refused for a lock and tried again.
+    #[cfg(test)]
+    pub(crate) fn refusals(&self) -> u64 {
+        self.refusals
+            .count
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// How long one try on the catalog's connection waits for a lock, in milliseconds.
+    #[cfg(test)]
+    pub(crate) fn catalog_wait(&self) -> u128 {
+        self.lock()
+            .connection()
+            .query_row("PRAGMA busy_timeout", [], |row| {
+                row.get::<_, i64>(0).map(|wait| wait as u128)
+            })
+            .expect("the catalog's wait is read")
+    }
+
+    /// The journal connection's `synchronous` setting, journal mode, and longest wait for a lock in milliseconds.
+    #[cfg(test)]
+    pub(crate) fn journal_settings(&self) -> (i64, String, u128) {
+        self.with_journal(|connection| {
+            Ok((
+                connection.query_row("PRAGMA synchronous", [], |row| row.get(0))?,
+                connection.query_row("PRAGMA journal_mode", [], |row| row.get(0))?,
+                connection.query_row("PRAGMA busy_timeout", [], |row| {
+                    row.get::<_, i64>(0).map(|wait| wait as u128)
+                })?,
+            ))
+        })
+        .expect("the journal's settings are read")
     }
 
     pub fn for_user() -> Result<Self> {
@@ -195,7 +249,8 @@ impl HealthStore {
         // any other lock, and only afterwards does the connection give up quickly, for the reads of a device.
         let connection = Connection::open(catalog.root().join(JOURNAL_FILE))?;
         connection.busy_timeout(CATALOG_WRITE_PATIENCE)?;
-        retry_while_busy(|| {
+        let refusals = Refusals::default();
+        retry_while_busy(&refusals, || {
             connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
             connection.execute_batch(JOURNAL_SCHEMA)
         })?;
@@ -206,6 +261,7 @@ impl HealthStore {
                 connection: Mutex::new(connection),
                 pending: Mutex::new(Pending::default()),
             },
+            refusals,
         };
         store.move_old_journal_rows();
         Ok(store)
@@ -268,7 +324,7 @@ impl HealthStore {
         &self,
         mut work: impl FnMut(&Catalog) -> rusqlite::Result<R>,
     ) -> rusqlite::Result<R> {
-        retry_while_busy(|| work(&self.lock()))
+        retry_while_busy(&self.refusals, || work(&self.lock()))
     }
 
     /// [`Self::patiently`] for a write to the journal's file, which only the writes that must not be lost (the
@@ -277,7 +333,7 @@ impl HealthStore {
         &self,
         mut work: impl FnMut(&Connection) -> rusqlite::Result<R>,
     ) -> rusqlite::Result<R> {
-        retry_while_busy(|| self.with_journal(&mut work))
+        retry_while_busy(&self.refusals, || self.with_journal(&mut work))
     }
 
     fn lock(&self) -> MutexGuard<'_, Catalog> {

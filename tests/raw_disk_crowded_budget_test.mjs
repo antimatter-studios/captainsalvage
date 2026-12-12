@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyScanBatch, BAND_ROWS, evidenceSummary, itemAt, laneMap } from "../src/rawDisk.ts";
-import { crowdedDisk } from "./raw_disk_naive.mjs";
+import { countWork } from "./raw_disk_work.mjs";
+const { applyScanBatch, BAND_ROWS, evidenceSummary, itemAt, laneMap } = await import("../src/rawDisk.ts");
+const { crowdedDisk } = await import("./raw_disk_naive.mjs");
 
-// What the window does with a crowded raw scan, timed without the window. tests/window/
-// raw_disk_crowded_test.py runs the real thing on a built app, which CI cannot, so this is the
-// check that fails in CI when the work behind the view grows slow again. The limits are many
-// times what a Mac needs (a paint takes under 1 ms, a whole scan about 0.1 s), so a slow CI
-// machine passes and a return to a painter that scans every finding for every pixel does not
-// (that one needed 34-63 ms a paint and 2.4 s a scan, see #181).
+// What the window does with a crowded raw scan, without the window. tests/window/raw_disk_crowded_test.py runs the
+// real thing on a built app, which CI cannot, so this is the check that fails in CI when the work behind the view
+// grows again. It counts steps, not time, so a busy machine changes nothing. A paint takes about 130 thousand steps.
+// A painter that scans every finding for every pixel needs millions (it took 34-63 ms a paint and 2.4 s a scan, see
+// #181).
+const SOURCE = "/src/rawDisk.ts";
 const BUCKETS = 4096;
-const FRAME_MILLIS = 16;
+const PAINT_STEPS = 500_000;
+const PICK_STEPS = 20_000;
 const FINDINGS = 2000;
 const BATCH = 10;
 
@@ -22,26 +24,20 @@ function laneNames(findings) {
   return evidenceSummary(findings).map((item) => item.format);
 }
 
-test("one paint of the lanes and bands with 2000 findings fits in a frame", () => {
+test("one paint of the lanes and bands with 2000 findings takes little work", async () => {
   const disk = crowdedDisk(FINDINGS);
   const lanes = laneNames(disk.findings);
   const picture = laneMap(disk, lanes, 0, disk.length, BUCKETS);
   assert.equal(picture.length, (1 + BAND_ROWS + lanes.length) * BUCKETS);
-  const samples = [];
-  for (let pass = 0; pass < 15; pass++) {
-    const started = performance.now();
-    laneMap(disk, lanes, 0, disk.length, BUCKETS);
-    samples.push(performance.now() - started);
-  }
-  assert.ok(median(samples) < FRAME_MILLIS, `${median(samples).toFixed(2)} ms for one paint of the lanes`);
+  const work = await countWork(SOURCE, () => laneMap(disk, lanes, 0, disk.length, BUCKETS));
+  assert.ok(work < PAINT_STEPS, `${work} steps for one paint of the lanes`);
 });
 
-test("a whole scan that finds 2000 filesystems keeps every batch under a frame, both strips repainted", () => {
+test("a whole scan that finds 2000 filesystems keeps every batch to little work, both strips repainted", async () => {
   const source = crowdedDisk(FINDINGS);
   const batches = FINDINGS / BATCH;
   let disk = { ...crowdedDisk(0), findings: [], nextOffset: 0, scanStart: 0 };
   const each = [];
-  const started = performance.now();
   for (let index = 0; index < batches; index++) {
     // Each batch finds its own findings inside the range it read, as a scan does.
     const first = Math.floor(source.length * index / batches);
@@ -54,23 +50,24 @@ test("a whole scan that finds 2000 filesystems keeps every batch under a frame, 
       errors: [],
       evidenceLimitReached: false,
     };
-    const before = performance.now();
-    disk = applyScanBatch(disk, batch);
-    const lanes = laneNames(disk.findings);
-    laneMap(disk, lanes, 0, disk.length, BUCKETS);
-    laneMap(disk, lanes, 0, disk.length / 8, BUCKETS);
-    each.push(performance.now() - before);
+    each.push(await countWork(SOURCE, () => {
+      disk = applyScanBatch(disk, batch);
+      const lanes = laneNames(disk.findings);
+      laneMap(disk, lanes, 0, disk.length, BUCKETS);
+      laneMap(disk, lanes, 0, disk.length / 8, BUCKETS);
+    }));
   }
-  const total = performance.now() - started;
+  const total = each.reduce((sum, work) => sum + work, 0);
   assert.equal(disk.findings.length, FINDINGS);
-  assert.ok(median(each) < FRAME_MILLIS, `${median(each).toFixed(2)} ms for a typical batch`);
-  assert.ok(total < 1000, `${total.toFixed(0)} ms for the whole scan`);
+  // Two paints and the merge. The whole scan adds up to about 40 million steps.
+  assert.ok(median(each) < 2 * PAINT_STEPS, `${median(each)} steps for a typical batch`);
+  assert.ok(total < 100_000_000, `${total} steps for the whole scan`);
 });
 
-test("picking what is under a click is quick with 2000 findings", () => {
+test("picking what is under a click takes little work with 2000 findings", async () => {
   const disk = crowdedDisk(FINDINGS);
-  const started = performance.now();
-  for (let pass = 0; pass < 100; pass++) itemAt(disk, disk.length * (pass / 100), disk.length / 1200 * 3);
-  const each = (performance.now() - started) / 100;
-  assert.ok(each < FRAME_MILLIS, `${each.toFixed(2)} ms for one pick`);
+  const each = (await countWork(SOURCE, () => {
+    for (let pass = 0; pass < 100; pass++) itemAt(disk, disk.length * (pass / 100), disk.length / 1200 * 3);
+  })) / 100;
+  assert.ok(each < PICK_STEPS, `${each} steps for one pick`);
 });

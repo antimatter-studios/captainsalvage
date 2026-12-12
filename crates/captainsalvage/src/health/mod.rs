@@ -39,6 +39,7 @@ use std::collections::HashSet;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+#[cfg(not(test))]
 use std::time::Instant;
 
 /// Ranges are recorded in whole blocks of this size.
@@ -54,6 +55,47 @@ const CAREFUL_PIECE_BYTES: u64 = 64 * 1024;
 /// least this long. The reads the first real run found were 108 and 140 ms in; one that comes back at once
 /// was issued after the device had already gone, and says nothing about where the drive is bad.
 pub const CULPRIT_MIN_MS: u64 = 20;
+
+/// How long a read took, and how much of a probe's time budget is used.
+pub(crate) struct ReadClock(#[cfg(not(test))] Instant, #[cfg(test)] u64);
+
+#[cfg(not(test))]
+impl ReadClock {
+    pub(crate) fn start() -> Self {
+        Self(Instant::now())
+    }
+
+    pub(crate) fn millis(&self) -> u64 {
+        self.0.elapsed().as_millis() as u64
+    }
+}
+
+/// In this crate's own tests a read takes the time its fake drive says it takes, and no time passes by itself. What
+/// is slow, and what a reset interrupted, then does not depend on how busy the machine is.
+#[cfg(test)]
+impl ReadClock {
+    pub(crate) fn start() -> Self {
+        Self(Self::now())
+    }
+
+    pub(crate) fn millis(&self) -> u64 {
+        Self::now() - self.0
+    }
+
+    fn now() -> u64 {
+        TEST_MILLIS.get()
+    }
+
+    /// Passes `millis` on this thread.
+    pub(crate) fn pass(millis: u64) {
+        TEST_MILLIS.set(TEST_MILLIS.get() + millis);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_MILLIS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 /// The first this many bytes of a source are known to read: the partition table and the boot sectors were
 /// read to open it.
 const HEAD_BYTES: u64 = 1024 * 1024;
@@ -881,9 +923,9 @@ impl Health {
                     .ok()
             })
             .flatten();
-        let started = Instant::now();
+        let started = ReadClock::start();
         let result = device.read_exact_at(offset, buffer);
-        let elapsed = started.elapsed().as_millis() as u64;
+        let elapsed = started.millis();
         let gone = result.as_ref().err().is_some_and(means_device_gone) || device.is_gone();
         if let Some(row) = row {
             let outcome = match (&result, gone) {
