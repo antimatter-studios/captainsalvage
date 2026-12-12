@@ -414,3 +414,54 @@ fn a_failed_source_read_leaves_no_capture_and_preserves_a_published_snapshot() {
             .starts_with(".snapshot-export-")
     }));
 }
+
+#[test]
+fn truncated_regions_are_refused_and_unread_regions_reported_in_both_formats() {
+    let scratch = Scratch::new();
+    let copy = StructureCopy {
+        main: vec![1; 512],
+        backup: Vec::new(),
+        fat: vec![3; 4096],
+        bitmap: Vec::new(),
+        root: vec![5; 1024],
+        unread: vec![Unread {
+            region: "bitmap".into(),
+            why: "read error".into(),
+        }],
+    };
+    for format in ["manifest", "legacy"] {
+        let dir = scratch.0.join(format);
+        copy.save(&dir).unwrap();
+        if format == "legacy" {
+            fs::remove_file(dir.join(MANIFEST_FILE)).unwrap();
+        }
+        let opened = SnapshotFiles::open(&dir).unwrap();
+        assert_eq!(opened.hash(), copy.hash(), "{format}");
+        if format == "manifest" {
+            assert_eq!(opened.unread().len(), 1);
+            assert_eq!(opened.unread()[0].region, "bitmap");
+        }
+        for region in ["fat.bin", "root.bin"] {
+            let file = fs::OpenOptions::new()
+                .write(true)
+                .open(dir.join(region))
+                .unwrap();
+            let length = file.metadata().unwrap().len();
+            file.set_len(length - 1).unwrap();
+            // A legacy snapshot has no manifest, so its only check is the hash the
+            // session recorded; a manifest snapshot is refused when opened as well.
+            assert!(
+                !StructureCopy::verifies_hash(&dir, &copy.hash()),
+                "{format} snapshot with a partial {region} verified as clean"
+            );
+            match SnapshotFiles::open(&dir) {
+                Ok(opened) => {
+                    assert_eq!(format, "legacy");
+                    assert_ne!(opened.hash(), copy.hash());
+                }
+                Err(_) => assert_eq!(format, "manifest"),
+            }
+            file.set_len(length).unwrap();
+        }
+    }
+}
